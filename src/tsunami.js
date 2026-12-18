@@ -49,6 +49,15 @@ export function createTsunamiSystem(oceanSystem) {
     );
   }
 
+  // Lateral lip-curl variation (mirrors tsuLipVar in oceanShader.js)
+  function lipVar(v, t = state.time) {
+    return (
+      0.8 +
+      0.26 * Math.sin(v * 0.052 + t * 0.24) +
+      0.14 * Math.sin(v * 0.137 - t * 0.37 + 1.7)
+    );
+  }
+
   function heightMul(v, t = state.time) {
     const taper = 1 - THREE.MathUtils.smoothstep(Math.abs(v), 220, 316);
     const und = crestFbm(v, t);
@@ -75,7 +84,7 @@ export function createTsunamiSystem(oceanSystem) {
     const u = s - (state.front + fOff);
     const H = state.height * hM;
     const p = clamp(-u / TSU_WF, 0, 1);
-    const rise = Math.pow(smooth01(p), 1.28);
+    const rise = Math.pow(smooth01(p), 1.45);
     const t2 = clamp((-u - TSU_WF) / TSU_WB, 0, 1);
     const back = H + (state.flood - H) * smooth01(t2);
 
@@ -84,8 +93,8 @@ export function createTsunamiSystem(oceanSystem) {
     evalOut.H = H;
 
     const curlAmp = clamp(H / 21, 0, 1.25) * (0.85 + 0.25 * und);
-    const concaveScoop = -2.5 * Math.sin(p * Math.PI) * (1 - p);
-    const lipThrow = state.curl * Math.exp(-Math.pow((u + TSU_WF * 0.76) / 3.45, 2));
+    const concaveScoop = -3.2 * Math.sin(p * Math.PI) * (1 - p);
+    const lipThrow = state.curl * lipVar(v, t) * Math.exp(-Math.pow((u + TSU_WF * 0.76) / 3.8, 2));
     evalOut.dS = curlAmp * (concaveScoop + lipThrow);
     return evalOut;
   }
@@ -123,11 +132,23 @@ export function createTsunamiSystem(oceanSystem) {
     const curlAmp = clamp(H / 21, 0, 1.25) * (0.85 + 0.25 * und);
     const dS =
       curlAmp *
-      (-2.5 * Math.sin(p * Math.PI) * (1 - p) +
-        state.curl * Math.exp(-Math.pow((uLip + TSU_WF * 0.76) / 3.45, 2)));
+      (-3.2 * Math.sin(p * Math.PI) * (1 - p) +
+        state.curl * lipVar(v, t) * Math.exp(-Math.pow((uLip + TSU_WF * 0.76) / 3.8, 2)));
     const s = state.front + lateralOffset(v, t) + uLip + dS;
-    const y = state.seaOffset + (H - state.seaOffset) * Math.pow(smooth01(p), 1.28);
-    out.set(dir.x * s + perp.x * v, y, dir.y * s + perp.y * v);
+    const hf = clamp(H / 19, 0, 1.25);
+    const latMask = 1 - THREE.MathUtils.smoothstep(Math.abs(v), 150, 262);
+    const serr =
+      (Math.sin(v * 0.41 + t * 1.05 + Math.sin(v * 0.13 + t * 0.2) * 1.8) * 0.42 +
+        Math.sin(v * 0.92 - t * 1.62 + 1.3) * 0.30 +
+        (1 - 2 * Math.abs(Math.sin(v * 0.19 + t * 0.55 + Math.sin(v * 0.07) * 1.4))) * 0.42) *
+      0.40 *
+      latMask *
+      hf;
+    const y =
+      state.seaOffset +
+      (H - state.seaOffset) * Math.pow(smooth01(p), 1.45) +
+      serr;
+    out.set(dir.x * (s + serr * 0.6) + perp.x * v, y, dir.y * (s + serr * 0.6) + perp.y * v);
     return out;
   }
 
@@ -159,6 +180,7 @@ export function createTsunamiSystem(oceanSystem) {
     uniforms.uTsuFlood.value = state.flood;
     uniforms.uTsuSeaOffset.value = state.seaOffset;
     uniforms.uTsuCurl.value = state.curl;
+    uniforms.uTsuTime.value = state.time;
     uniforms.uTsuFloodMix.value = state.floodMix;
 
     const strip = oceanSystem.stripMesh;

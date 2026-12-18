@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bayToWorld, BAY_LANDMARKS } from './island.js';
 
 const SCANNED_VILLAGE_MODELS = {
@@ -268,11 +269,14 @@ export async function createVillageSystem(scene, islandSystem) {
   const destructibles = [];
   const fadeableBuildings = [];
   const windmillRotors = [];
+  const windmills = [];
+  const redTowers = [];
   const umbrellaCaps = [];
 
-  function registerFadeableBuilding(worldPos, wallMeshes) {
+  function registerFadeableBuilding(group, wallMeshes) {
     fadeableBuildings.push({
-      pos: worldPos.clone(),
+      group,
+      pos: group.position.clone(),
       wallMeshes,
       faded: false,
     });
@@ -387,7 +391,7 @@ export async function createVillageSystem(scene, islandSystem) {
     hut.rotation.y = bayYaw + cfg.yawOffset;
     hut.scale.setScalar(cfg.scale);
     rootGroup.add(hut);
-    registerFadeableBuilding(hut.position, hutWalls);
+    registerFadeableBuilding(hut, hutWalls);
 
     if (cfg.destructible) {
       registerDestructible(hut, {
@@ -470,7 +474,7 @@ export async function createVillageSystem(scene, islandSystem) {
     const bGroup = createBungalowGroup(cfg.roofColor, bayYaw + cfg.yawOffset, cfg.scale);
     bGroup.position.set(wp.x, baseY, wp.z);
     rootGroup.add(bGroup);
-    registerFadeableBuilding(bGroup.position, bGroup.userData.wallMeshes);
+    registerFadeableBuilding(bGroup, bGroup.userData.wallMeshes);
 
     if (cfg.destructible) {
       registerDestructible(bGroup, {
@@ -536,7 +540,7 @@ export async function createVillageSystem(scene, islandSystem) {
     const cottage = createHillsideCottage(cfg.roofColor, bayYaw + cfg.yawOffset, cfg.scale);
     cottage.position.set(wp.x, baseY, wp.z);
     rootGroup.add(cottage);
-    registerFadeableBuilding(cottage.position, cottage.userData.wallMeshes);
+    registerFadeableBuilding(cottage, cottage.userData.wallMeshes);
 
     if (cfg.destructible) {
       registerDestructible(cottage, {
@@ -593,23 +597,35 @@ export async function createVillageSystem(scene, islandSystem) {
     g.add(cap);
 
     rootGroup.add(g);
+    redTowers.push({
+      group: g,
+      initPos: g.position.clone(),
+      initQuat: g.quaternion.clone(),
+      baseY: g.position.y,
+      broken: false,
+      age: 0,
+      axis: new THREE.Vector3(1, 0, 0),
+      slideDir: new THREE.Vector3(0, 0, 1),
+    });
   }
 
   buildLighthouse(BAY_LANDMARKS.lighthouseIslet, 11.4);
   buildLighthouse(BAY_LANDMARKS.lighthousePromontory, 12.2);
 
-  // 6. Two Wooden Windmills on Rear Green Hilltops
+  // 6. Two Wooden Windmills on Rear Green Hilltops (destructible: blades shear off, tower collapses)
   function buildWindmill(wp, yaw, speed) {
     const gy = getMinGroundUnder(wp.x, wp.z, 1.8);
+
+    // Stone base stays upright as a static stump; the wooden tower above tears loose in the tsunami
+    const stoneBase = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 2.05, 1.8, 8), warmStoneMat);
+    stoneBase.position.set(wp.x, gy - 0.15 + 0.25, wp.z);
+    stoneBase.castShadow = true;
+    stoneBase.receiveShadow = true;
+    rootGroup.add(stoneBase);
+
     const g = new THREE.Group();
     g.position.set(wp.x, gy - 0.15, wp.z);
     g.rotation.y = yaw;
-
-    const stoneBase = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 2.05, 1.8, 8), warmStoneMat);
-    stoneBase.position.y = 0.25;
-    stoneBase.castShadow = true;
-    stoneBase.receiveShadow = true;
-    g.add(stoneBase);
 
     const body = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.62, 4.4, 8), woodPlankMat);
     body.position.y = 3.25;
@@ -617,10 +633,12 @@ export async function createVillageSystem(scene, islandSystem) {
     body.receiveShadow = true;
     g.add(body);
 
+    const capGroup = new THREE.Group();
+    capGroup.position.y = 6.2;
     const cap = new THREE.Mesh(new THREE.ConeGeometry(1.42, 1.75, 8), redPaintMat);
-    cap.position.y = 6.2;
     cap.castShadow = true;
-    g.add(cap);
+    capGroup.add(cap);
+    g.add(capGroup);
 
     const rotor = new THREE.Group();
     rotor.position.set(0, 5.15, 1.24);
@@ -628,6 +646,7 @@ export async function createVillageSystem(scene, islandSystem) {
     hub.rotation.x = Math.PI * 0.5;
     rotor.add(hub);
 
+    const arms = [];
     for (let b = 0; b < 4; b++) {
       const armPivot = new THREE.Group();
       armPivot.rotation.z = (b / 4) * Math.PI * 2 + 0.35;
@@ -642,11 +661,36 @@ export async function createVillageSystem(scene, islandSystem) {
       armPivot.add(sail);
 
       rotor.add(armPivot);
+      arms.push({
+        obj: armPivot,
+        initPos: armPivot.position.clone(),
+        initQuat: armPivot.quaternion.clone(),
+        initRotZ: armPivot.rotation.z,
+      });
     }
 
     g.add(rotor);
     rootGroup.add(g);
-    windmillRotors.push({ rotor, speed, phase: speed * 10 });
+
+    const wm = {
+      group: g,
+      initPos: g.position.clone(),
+      initQuat: g.quaternion.clone(),
+      capGroup,
+      capInitPos: capGroup.position.clone(),
+      capInitQuat: capGroup.quaternion.clone(),
+      rotor,
+      arms,
+      speed,
+      phase: speed * 10,
+      broken: false,
+      age: 0,
+      leanDir: new THREE.Vector3(0, 0, 1),
+      leanAxis: new THREE.Vector3(1, 0, 0),
+      debris: [],
+    };
+    windmills.push(wm);
+    windmillRotors.push({ rotor, speed, phase: speed * 10, wm });
   }
 
   buildWindmill(BAY_LANDMARKS.windmillWest, bayYaw + 0.18, 0.95);
@@ -918,17 +962,274 @@ export async function createVillageSystem(scene, islandSystem) {
     });
   }
 
+  // 10. Merge static village geometry per material + dynamic unit (draw call reduction, identical visuals)
+  rootGroup.updateMatrixWorld(true);
+  const mergeUnits = [];
+  const dynamicRoots = new Set();
+  for (const d of destructibles) {
+    if (!mergeUnits.includes(d.group)) mergeUnits.push(d.group);
+    dynamicRoots.add(d.group);
+  }
+  for (const b of fadeableBuildings) {
+    if (!mergeUnits.includes(b.group)) mergeUnits.push(b.group);
+    dynamicRoots.add(b.group);
+  }
+  for (const cap of umbrellaCaps) {
+    mergeUnits.push(cap);
+    dynamicRoots.add(cap);
+  }
+  for (const wr of windmillRotors) {
+    mergeUnits.push(wr.rotor);
+    dynamicRoots.add(wr.rotor);
+  }
+  for (const wm of windmills) {
+    mergeUnits.push(wm.group);
+    dynamicRoots.add(wm.group);
+    dynamicRoots.add(wm.capGroup);
+    for (const arm of wm.arms) dynamicRoots.add(arm.obj);
+  }
+  for (const tw of redTowers) {
+    mergeUnits.push(tw.group);
+    dynamicRoots.add(tw.group);
+  }
+  for (const g of seagulls) dynamicRoots.add(g.bird);
+
+  const meshAttrSig = (geo) =>
+    Object.keys(geo.attributes)
+      .filter((n) => n !== 'tangent')
+      .sort()
+      .join(',');
+
+  function mergeStaticUnit(unit, wallOrigins = null) {
+    unit.updateMatrixWorld(true);
+    const invUnit = unit.matrixWorld.clone().invert();
+    const buckets = new Map();
+
+    const visit = (node) => {
+      for (let i = 0; i < node.children.length; i++) {
+        const child = node.children[i];
+        if (dynamicRoots.has(child) && child !== unit) continue;
+        if (
+          child.isMesh &&
+          !child.isInstancedMesh &&
+          !child.isSkinnedMesh &&
+          child.material &&
+          !Array.isArray(child.material) &&
+          child.geometry
+        ) {
+          const geo = child.geometry;
+          if (geo.attributes.position && geo.attributes.normal && geo.attributes.uv) {
+            const isWall = wallOrigins ? wallOrigins.has(child) : false;
+            const key = `${child.material.uuid}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}|${isWall ? 'W' : 'N'}|${meshAttrSig(geo)}`;
+            let bucket = buckets.get(key);
+            if (!bucket) {
+              bucket = {
+                material: child.material,
+                cast: child.castShadow,
+                receive: child.receiveShadow,
+                wall: isWall,
+                meshes: [],
+              };
+              buckets.set(key, bucket);
+            }
+            bucket.meshes.push(child);
+          }
+        }
+        if (child.children.length > 0) visit(child);
+      }
+    };
+    visit(unit);
+
+    const mergedWalls = [];
+    const meshesToRemove = [];
+    for (const bucket of buckets.values()) {
+      if (bucket.meshes.length < 2) {
+        if (bucket.wall) mergedWalls.push(bucket.meshes[0]);
+        continue;
+      }
+      const geoms = [];
+      for (const mesh of bucket.meshes) {
+        let g = mesh.geometry.clone();
+        if (g.index) g = g.toNonIndexed();
+        if (g.attributes.tangent) g.deleteAttribute('tangent');
+        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invUnit, mesh.matrixWorld));
+        geoms.push(g);
+      }
+      const mergedGeo = mergeGeometries(geoms, false);
+      if (!mergedGeo) {
+        if (bucket.wall) for (const m of bucket.meshes) mergedWalls.push(m);
+        continue;
+      }
+      const mergedMesh = new THREE.Mesh(mergedGeo, bucket.material);
+      mergedMesh.castShadow = bucket.cast;
+      mergedMesh.receiveShadow = bucket.receive;
+      mergedMesh.name = 'merged-static';
+      unit.add(mergedMesh);
+      if (bucket.wall) mergedWalls.push(mergedMesh);
+      for (const mesh of bucket.meshes) meshesToRemove.push(mesh);
+    }
+    for (const mesh of meshesToRemove) {
+      if (mesh.parent) mesh.parent.remove(mesh);
+    }
+    return mergedWalls;
+  }
+
+  const fadeableByGroup = new Map(fadeableBuildings.map((b) => [b.group, b]));
+  const mergedUnitSet = new Set();
+  for (const unit of mergeUnits) {
+    if (mergedUnitSet.has(unit)) continue;
+    mergedUnitSet.add(unit);
+    const fb = fadeableByGroup.get(unit);
+    if (fb) {
+      fb.wallMeshes = mergeStaticUnit(unit, new Set(fb.wallMeshes));
+    } else {
+      mergeStaticUnit(unit, null);
+    }
+  }
+  mergeStaticUnit(rootGroup, null);
+
   // Dynamic wave destruction, tumbling bounce & seaward sweep-away for village props
   const flowVec = { x: 0, z: 0 };
   const spinEuler = new THREE.Euler();
   const deltaQuat = new THREE.Quaternion();
+  const debrisCom = new THREE.Vector3();
+
+  function stepLandmarkDebris(debris, dt) {
+    for (let i = 0; i < debris.length; i++) {
+      const d = debris[i];
+      if (d.rest) continue;
+      d.vel.y -= 14.5 * dt;
+      d.obj.position.addScaledVector(d.vel, dt);
+      spinEuler.set(d.angVel.x * dt, d.angVel.y * dt, d.angVel.z * dt);
+      deltaQuat.setFromEuler(spinEuler);
+      d.obj.quaternion.premultiply(deltaQuat);
+
+      debrisCom.copy(d.comOffset).applyQuaternion(d.obj.quaternion).add(d.obj.position);
+      const floorY = Math.max(getExactMeshHeight(debrisCom.x, debrisCom.z), 0.25) + d.radius;
+      if (debrisCom.y < floorY) {
+        d.obj.position.y += floorY - debrisCom.y;
+        if (d.vel.y < -1.4) {
+          d.vel.y = -d.vel.y * 0.24;
+          d.vel.x *= 0.55;
+          d.vel.z *= 0.55;
+          d.angVel.multiplyScalar(0.5);
+        } else {
+          d.vel.set(0, 0, 0);
+          d.angVel.multiplyScalar(Math.exp(-dt * 7.0));
+          if (d.angVel.lengthSq() < 0.04) {
+            d.angVel.set(0, 0, 0);
+            d.rest = true;
+          }
+        }
+      }
+    }
+  }
+
+  function breakWindmill(wm, idx, tsunami) {
+    wm.broken = true;
+    wm.age = 0;
+    const dx = tsunami.dir.x;
+    const dz = tsunami.dir.y;
+    wm.leanDir.set(dx + (idx === 0 ? 0.22 : -0.18), 0, dz).normalize();
+    wm.leanAxis.set(wm.leanDir.z, 0, -wm.leanDir.x).normalize();
+
+    rootGroup.updateMatrixWorld(true);
+
+    // Red cap rips off and tumbles down the hillside
+    rootGroup.attach(wm.capGroup);
+    wm.debris.push({
+      obj: wm.capGroup,
+      vel: new THREE.Vector3(
+        wm.leanDir.x * (4.5 + idx * 0.8) + (idx === 0 ? -1.4 : 1.2),
+        3.2 + idx * 0.5,
+        wm.leanDir.z * (4.5 + idx * 0.8) + (idx === 0 ? 1.1 : -0.9)
+      ),
+      angVel: new THREE.Vector3((idx === 0 ? 1 : -1) * 2.2, 1.5, (idx === 0 ? -1 : 1) * 2.8),
+      comOffset: new THREE.Vector3(0, 0, 0),
+      radius: 0.85,
+      rest: false,
+    });
+
+    // All four blades shear off the hub and are flung with the storm gust
+    for (let b = 0; b < wm.arms.length; b++) {
+      const arm = wm.arms[b];
+      const spinSign = b % 2 === 0 ? 1 : -1;
+      const side = (((b * 2 + idx) % 3) - 1) * 1.6;
+      rootGroup.attach(arm.obj);
+      wm.debris.push({
+        obj: arm.obj,
+        vel: new THREE.Vector3(
+          dx * (5.0 + b * 1.1 + idx * 0.6) + wm.leanDir.z * side + spinSign * 0.8,
+          3.6 + ((b + idx) % 3) * 1.3,
+          dz * (5.0 + b * 1.1 + idx * 0.6) - wm.leanDir.x * side + spinSign * 1.1
+        ),
+        angVel: new THREE.Vector3(spinSign * (2.8 + b * 0.5), ((b + idx) % 2 ? 1 : -1) * 1.2, -spinSign * (3.2 + b * 0.4)),
+        comOffset: new THREE.Vector3(0, 2.0, 0),
+        radius: 0.85,
+        rest: false,
+      });
+    }
+  }
 
   function update(dt, elapsedTime, tsunami) {
     // 1. Rotate hilltop Windmill sails smoothly (accelerating slightly during storm/tsunami)
     const stormBoost = tsunami?.state?.active ? 1.85 : 1.0;
     for (let i = 0; i < windmillRotors.length; i++) {
       const wr = windmillRotors[i];
+      if (wr.wm && wr.wm.broken) continue;
       wr.rotor.rotation.z = -(elapsedTime * wr.speed * stormBoost + wr.phase);
+    }
+
+    // 1b. Red-white striped beacon towers topple & windmills collapse when the wave front hits them
+    if (tsunami) {
+      const tsuState = tsunami.state;
+      for (let i = 0; i < redTowers.length; i++) {
+        const tw = redTowers[i];
+        if (!tw.broken) {
+          if (tsuState.active) {
+            const e = tsunami.evalAt(tw.group.position.x, tw.group.position.z);
+            if (e.u < 2.4 && e.h > tw.baseY + 1.0) {
+              tw.broken = true;
+              tw.age = 0;
+              tw.axis.set(tsunami.dir.y, 0, -tsunami.dir.x).normalize();
+              tw.slideDir.set(tsunami.dir.x, 0, tsunami.dir.y);
+            }
+          }
+        } else {
+          tw.age += dt;
+          const k = Math.min(1, tw.age / 1.05);
+          const fall = 1 - Math.pow(1 - k, 3);
+          const rebound = k >= 1 ? Math.exp(-(tw.age - 1.05) * 5.0) * Math.sin((tw.age - 1.05) * 17.0) * 0.045 : 0;
+          const ang = Math.min(1.40, fall * 1.40 + rebound);
+          tw.group.quaternion.setFromAxisAngle(tw.axis, ang).multiply(tw.initQuat);
+          tw.group.position.set(
+            tw.initPos.x + tw.slideDir.x * fall * 1.3,
+            tw.initPos.y - fall * 0.45,
+            tw.initPos.z + tw.slideDir.z * fall * 1.3
+          );
+        }
+      }
+
+      for (let i = 0; i < windmills.length; i++) {
+        const wm = windmills[i];
+        if (!wm.broken) {
+          if (tsuState.active) {
+            const e = tsunami.evalAt(wm.initPos.x, wm.initPos.z);
+            if (e.u < 3.0) breakWindmill(wm, i, tsunami);
+          }
+        } else {
+          wm.age += dt;
+          const k = Math.min(1, wm.age / 1.3);
+          const ease = 1 - Math.pow(1 - k, 3);
+          wm.group.quaternion.setFromAxisAngle(wm.leanAxis, ease * 0.44).multiply(wm.initQuat);
+          wm.group.position.set(
+            wm.initPos.x + wm.leanDir.x * ease * 0.45,
+            wm.initPos.y - ease * 0.6,
+            wm.initPos.z + wm.leanDir.z * ease * 0.45
+          );
+          stepLandmarkDebris(wm.debris, dt);
+        }
+      }
     }
 
     // 2. Subtle sea-breeze umbrella flutter & soaring seagull flock
@@ -1046,6 +1347,42 @@ export async function createVillageSystem(scene, islandSystem) {
       d.group.quaternion.copy(d.initQuat);
       d.group.scale.copy(d.initScale);
     }
+
+    for (let i = 0; i < redTowers.length; i++) {
+      const tw = redTowers[i];
+      tw.broken = false;
+      tw.age = 0;
+      tw.group.position.copy(tw.initPos);
+      tw.group.quaternion.copy(tw.initQuat);
+    }
+
+    for (let i = 0; i < windmills.length; i++) {
+      const wm = windmills[i];
+      wm.broken = false;
+      wm.age = 0;
+      wm.group.position.copy(wm.initPos);
+      wm.group.quaternion.copy(wm.initQuat);
+      wm.debris.length = 0;
+
+      wm.capGroup.removeFromParent();
+      wm.group.add(wm.capGroup);
+      wm.capGroup.position.copy(wm.capInitPos);
+      wm.capGroup.quaternion.copy(wm.capInitQuat);
+      wm.capGroup.scale.set(1, 1, 1);
+      wm.capGroup.visible = true;
+
+      for (let b = 0; b < wm.arms.length; b++) {
+        const arm = wm.arms[b];
+        arm.obj.removeFromParent();
+        wm.rotor.add(arm.obj);
+        arm.obj.position.copy(arm.initPos);
+        arm.obj.quaternion.copy(arm.initQuat);
+        arm.obj.rotation.set(0, 0, arm.initRotZ);
+        arm.obj.scale.set(1, 1, 1);
+        arm.obj.visible = true;
+      }
+      wm.rotor.rotation.set(0, 0, -wm.phase);
+    }
   }
 
   return {
@@ -1059,6 +1396,11 @@ export async function createVillageSystem(scene, islandSystem) {
       broken: destructibles.filter((d) => d.broken).length,
       sweptOrHidden: destructibles.filter((d) => d.swept || d.hidden).length,
       fadedBuildingCount: fadeableBuildings.filter((b) => b.faded).length,
+      towersFallen: redTowers.filter((t) => t.broken).length,
+      towersTotal: redTowers.length,
+      windmillsDamaged: windmills.filter((w) => w.broken).length,
+      windmillsTotal: windmills.length,
+      windmillDebris: windmills.reduce((n, w) => n + w.debris.length, 0),
     }),
   };
 }

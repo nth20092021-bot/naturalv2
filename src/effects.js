@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 
 /**
- * Generates a 2x2 organic multi-puff cloud/foam sprite atlas (256x256)
- * so overlapping billboards form continuous volumetric sea-foam & mist curtains
- * instead of uniform round dots.
+ * Generates a 2x2 organic spray/foam atlas (512x512, 256px cells):
+ *  cell 0 = dense boiling whitewater clump
+ *  cell 1 = soft drifting sea-mist plume
+ *  cell 2 = wispy wind-torn spray veil
+ *  cell 3 = fine spray droplet cluster
  */
 function createCloudFoamAtlas() {
-  const size = 256;
-  const half = 128;
+  const cell = 256;
+  const size = cell * 2;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -20,29 +22,130 @@ function createCloudFoamAtlas() {
     return seed / 4294967296;
   };
 
-  for (let cell = 0; cell < 4; cell++) {
-    const ox = (cell % 2) * half + half * 0.5;
-    const oy = Math.floor(cell / 2) * half + half * 0.5;
+  const cellOrigin = (idx) => [(idx % 2) * cell, Math.floor(idx / 2) * cell];
 
-    // Layer 14 soft off-center puffs inside each quadrant with strict edge falloff
-    for (let p = 0; p < 16; p++) {
+  const softPuff = (ox, oy, px, py, rad, alpha, stretchX = 1, stretchY = 1, rot = 0) => {
+    ctx.save();
+    ctx.translate(ox + px, oy + py);
+    ctx.rotate(rot);
+    ctx.scale(stretchX, stretchY);
+    const g = ctx.createRadialGradient(0, 0, rad * 0.05, 0, 0, rad);
+    g.addColorStop(0.0, `rgba(252, 255, 255, ${alpha})`);
+    g.addColorStop(0.42, `rgba(238, 248, 253, ${alpha * 0.72})`);
+    g.addColorStop(0.74, `rgba(220, 238, 248, ${alpha * 0.3})`);
+    g.addColorStop(1.0, 'rgba(208, 230, 244, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const erode = (ox, oy, count, radMin, radMax, alphaMin, alphaMax) => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < count; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.pow(rand(), 0.8) * 24;
-      const px = ox + Math.cos(ang) * dist;
-      const py = oy + Math.sin(ang) * dist * 0.82;
-      const rad = 18 + rand() * 24;
-      const alpha = 0.12 + rand() * 0.16;
-
-      const g = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
-      g.addColorStop(0.0, `rgba(248, 253, 255, ${alpha})`);
-      g.addColorStop(0.45, `rgba(232, 244, 250, ${alpha * 0.62})`);
-      g.addColorStop(0.8, `rgba(212, 230, 242, ${alpha * 0.22})`);
-      g.addColorStop(1.0, 'rgba(200, 222, 236, 0.0)');
-
+      const dist = Math.pow(rand(), 0.7) * cell * 0.36;
+      const px = ox + cell * 0.5 + Math.cos(ang) * dist;
+      const py = oy + cell * 0.5 + Math.sin(ang) * dist * 0.85;
+      const rad = radMin + rand() * (radMax - radMin);
+      const a = alphaMin + rand() * (alphaMax - alphaMin);
+      const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
+      g.addColorStop(0, `rgba(0, 0, 0, ${a})`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Cell 0: dense boiling whitewater clump (crisp cauliflower silhouette)
+  {
+    const [ox, oy] = cellOrigin(0);
+    for (let i = 0; i < 34; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.72) * 66;
+      const px = cell * 0.5 + Math.cos(ang) * dist;
+      const py = cell * 0.5 + Math.sin(ang) * dist * 0.86;
+      const rad = 20 + rand() * 34;
+      softPuff(ox, oy, px, py, rad, 0.34 + rand() * 0.3);
+    }
+    erode(ox, oy, 46, 5, 16, 0.16, 0.4);
+  }
+
+  // Cell 1: soft atmospheric mist plume
+  {
+    const [ox, oy] = cellOrigin(1);
+    for (let i = 0; i < 26; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.8) * 60;
+      const px = cell * 0.5 + Math.cos(ang) * dist;
+      const py = cell * 0.5 + Math.sin(ang) * dist * 0.78;
+      const rad = 26 + rand() * 36;
+      softPuff(ox, oy, px, py, rad, 0.05 + rand() * 0.06);
+    }
+  }
+
+  // Cell 2: wind-torn wispy spray veil (diagonal stretched streaks)
+  {
+    const [ox, oy] = cellOrigin(2);
+    for (let i = 0; i < 20; i++) {
+      const dx = (rand() - 0.5) * 90;
+      const dy = (rand() - 0.5) * 70;
+      const rad = 14 + rand() * 16;
+      const len = 2.4 + rand() * 2.8;
+      softPuff(
+        ox,
+        oy,
+        cell * 0.5 + dx,
+        cell * 0.5 + dy,
+        rad,
+        0.2 + rand() * 0.22,
+        len,
+        0.6,
+        0.5 + (rand() - 0.5) * 0.5
+      );
+    }
+    for (let i = 0; i < 42; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.6) * 82;
+      softPuff(
+        ox,
+        oy,
+        cell * 0.5 + Math.cos(ang) * dist,
+        cell * 0.5 + Math.sin(ang) * dist * 0.7,
+        3 + rand() * 5,
+        0.22 + rand() * 0.3
+      );
+    }
+    erode(ox, oy, 30, 5, 14, 0.12, 0.3);
+  }
+
+  // Cell 3: fine spray droplet cluster
+  {
+    const [ox, oy] = cellOrigin(3);
+    for (let i = 0; i < 72; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.62) * 86;
+      const px = cell * 0.5 + Math.cos(ang) * dist;
+      const py = cell * 0.5 + Math.sin(ang) * dist * 0.9;
+      const rad = 2.5 + rand() * 6.5;
+      softPuff(ox, oy, px, py, rad, 0.3 + rand() * 0.45);
+    }
+    for (let i = 0; i < 10; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.7) * 52;
+      softPuff(
+        ox,
+        oy,
+        cell * 0.5 + Math.cos(ang) * dist,
+        cell * 0.5 + Math.sin(ang) * dist,
+        18 + rand() * 18,
+        0.12 + rand() * 0.14
+      );
     }
   }
 
@@ -50,6 +153,7 @@ function createCloudFoamAtlas() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -159,11 +263,17 @@ export function createParticleEffects(scene, getTerrainHeight) {
       void main() {
         if (vAlpha <= 0.003) discard;
         vec4 tex = texture2D(uAtlas, vUv);
-        float alpha = tex.a * vAlpha;
+        float a = clamp(pow(max(tex.a, 0.0), 1.12) * 1.25, 0.0, 1.0);
+        float alpha = a * vAlpha;
         if (alpha <= 0.004) discard;
 
+        // Soft top-light shading so spray reads volumetric (bright sunlit crown, cool sea-shadow underside)
+        float localY = fract(vUv.y * 2.0);
+        float topLight = mix(0.84, 1.08, smoothstep(0.12, 0.92, localY));
+        vec3 col = uTint * tex.rgb * vec3(topLight * 0.99, topLight, topLight * 1.015);
+
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
-        vec3 col = mix(uTint * tex.rgb, uFogColor, clamp(fogFactor, 0.0, 1.0));
+        col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
         col = clamp(col, vec3(0.0), vec3(8.0));
         gl_FragColor = vec4(col, alpha);
       }
@@ -179,6 +289,10 @@ export function createParticleEffects(scene, getTerrainHeight) {
   scene.add(mesh);
 
   let cursor = 0;
+  // Simulation-time based emission debts keep density consistent at any frame rate
+  let toeDebt = 0;
+  let crestDebt = 0;
+  let mistDebt = 0;
 
   function emit({
     x,
@@ -194,6 +308,7 @@ export function createParticleEffects(scene, getTerrainHeight) {
     growth = 3.0,
     spin = 0.4,
     kind = 1,
+    frame = -1,
   }) {
     const idx = cursor;
     cursor = (cursor + 1) % MAX_PARTICLES;
@@ -211,7 +326,7 @@ export function createParticleEffects(scene, getTerrainHeight) {
     params[idx * 4 + 2] = 0.005;
     params[idx * 4 + 3] = Math.random() * Math.PI * 2;
 
-    frames[idx] = Math.floor(Math.random() * 4);
+    frames[idx] = frame >= 0 ? frame : Math.floor(Math.random() * 4);
     ages[idx] = 0;
     lifetimes[idx] = life;
     spinRates[idx] = (Math.random() - 0.5) * spin;
@@ -222,95 +337,216 @@ export function createParticleEffects(scene, getTerrainHeight) {
 
   function spawnImpactBurst(origin, count = 110, dirX = -0.6, dirZ = -0.8) {
     for (let i = 0; i < count; i++) {
-      const isMist = i % 2 === 0;
-      const fwd = 4.0 + Math.random() * 12.0;
-      const sz = isMist ? 7.5 + Math.random() * 9.5 : 3.2 + Math.random() * 4.5;
-      emit({
-        x: origin.x + (Math.random() - 0.5) * 7.5,
-        y: origin.y + Math.random() * 3.0,
-        z: origin.z + (Math.random() - 0.5) * 7.5,
-        vx: dirX * fwd + (Math.random() - 0.5) * 9.5,
-        vy: (isMist ? 3.5 : 6.0) + Math.random() * (isMist ? 6.5 : 10.5),
-        vz: dirZ * fwd + (Math.random() - 0.5) * 9.5,
-        sizeX: sz * 1.2,
-        sizeY: sz,
-        life: isMist ? 2.1 + Math.random() * 1.5 : 1.0 + Math.random() * 0.85,
-        maxAlpha: isMist ? 0.52 : 0.72,
-        growth: isMist ? 4.8 : 2.2,
-        spin: 0.9,
-        kind: isMist ? 2 : 1,
-      });
+      const roll = i % 3;
+      if (roll === 0) {
+        // High-energy upward splash columns
+        emit({
+          x: origin.x + (Math.random() - 0.5) * 6.5,
+          y: origin.y + Math.random() * 2.2,
+          z: origin.z + (Math.random() - 0.5) * 6.5,
+          vx: dirX * (3 + Math.random() * 9) + (Math.random() - 0.5) * 8.5,
+          vy: 7.0 + Math.random() * 12.5,
+          vz: dirZ * (3 + Math.random() * 9) + (Math.random() - 0.5) * 8.5,
+          sizeX: 3.0 + Math.random() * 3.8,
+          sizeY: 3.6 + Math.random() * 4.4,
+          life: 1.1 + Math.random() * 1.0,
+          maxAlpha: 0.72 + Math.random() * 0.16,
+          growth: 2.4,
+          spin: 0.9,
+          kind: 1,
+          frame: Math.random() < 0.55 ? 2 : 3,
+        });
+      } else if (roll === 1) {
+        // Boiling whitewater foam chunks
+        emit({
+          x: origin.x + (Math.random() - 0.5) * 8.0,
+          y: origin.y + Math.random() * 2.4,
+          z: origin.z + (Math.random() - 0.5) * 8.0,
+          vx: dirX * (4 + Math.random() * 8) + (Math.random() - 0.5) * 7.0,
+          vy: 3.2 + Math.random() * 6.5,
+          vz: dirZ * (4 + Math.random() * 8) + (Math.random() - 0.5) * 7.0,
+          sizeX: 3.6 + Math.random() * 5.0,
+          sizeY: 3.2 + Math.random() * 4.4,
+          life: 1.3 + Math.random() * 1.1,
+          maxAlpha: 0.66 + Math.random() * 0.16,
+          growth: 3.2,
+          spin: 0.8,
+          kind: 3,
+          frame: 0,
+        });
+      } else {
+        // Expanding sea-mist plume
+        emit({
+          x: origin.x + (Math.random() - 0.5) * 9.0,
+          y: origin.y + 1.0 + Math.random() * 4.0,
+          z: origin.z + (Math.random() - 0.5) * 9.0,
+          vx: dirX * (2 + Math.random() * 5) + (Math.random() - 0.5) * 5.0,
+          vy: 2.4 + Math.random() * 4.5,
+          vz: dirZ * (2 + Math.random() * 5) + (Math.random() - 0.5) * 5.0,
+          sizeX: 5.5 + Math.random() * 6.0,
+          sizeY: 4.8 + Math.random() * 5.4,
+          life: 2.0 + Math.random() * 1.4,
+          maxAlpha: 0.16 + Math.random() * 0.12,
+          growth: 2.8,
+          spin: 0.5,
+          kind: 2,
+          frame: 1,
+        });
+      }
     }
   }
 
   const tmpPos = new THREE.Vector3();
 
+  function emitToeFoam(tsunami, hRatio) {
+    // Dense turbulent whitewater boiling along the wave toe corridor
+    const v = (Math.random() - 0.5) * (Math.random() < 0.8 ? 200 : 430);
+    tsunami.toePoint(v, tmpPos);
+    const groundY = getTerrainHeight(tmpPos.x, tmpPos.z);
+    const shallow = groundY > -3.2 && groundY < tsunami.state.height * 0.9;
+    const baseH = Math.max(groundY + 0.9, tmpPos.y + 0.5);
+    const w = (2.4 + Math.random() * 3.0) * (0.72 + 0.28 * hRatio) * (shallow ? 1.15 : 1.0);
+
+    emit({
+      x: tmpPos.x + (Math.random() - 0.5) * 3.0,
+      y: baseH + Math.random() * 1.6,
+      z: tmpPos.z + (Math.random() - 0.5) * 3.0,
+      vx: tsunami.dir.x * (tsunami.state.speed * 0.35 + 2.6) + (Math.random() - 0.5) * 3.4,
+      vy: 1.2 + Math.random() * (shallow ? 5.6 : 3.0),
+      vz: tsunami.dir.y * (tsunami.state.speed * 0.35 + 2.6) + (Math.random() - 0.5) * 3.4,
+      sizeX: w * 1.35,
+      sizeY: w * 0.95,
+      life: 0.7 + Math.random() * 0.65,
+      maxAlpha: 0.52 + Math.random() * 0.14,
+      growth: 2.4,
+      spin: 0.8,
+      kind: 3,
+      frame: Math.random() < 0.72 ? 0 : 2,
+    });
+
+    // Shoreline / islet collision: violent upward splash plumes where the bore slams land
+    if (shallow && Math.random() < 0.55) {
+      const splashCount = 1 + Math.floor(Math.random() * 2);
+      for (let s = 0; s < splashCount; s++) {
+        const plume = Math.random() < 0.4;
+        emit({
+          x: tmpPos.x + (Math.random() - 0.5) * 4.0,
+          y: baseH + 0.4 + Math.random() * 1.5,
+          z: tmpPos.z + (Math.random() - 0.5) * 4.0,
+          vx: tsunami.dir.x * (2.0 + Math.random() * 5.0) + (Math.random() - 0.5) * 5.5,
+          vy: (plume ? 4.5 : 7.5) + Math.random() * 8.0,
+          vz: tsunami.dir.y * (2.0 + Math.random() * 5.0) + (Math.random() - 0.5) * 5.5,
+          sizeX: plume ? 4.0 + Math.random() * 3.6 : 1.6 + Math.random() * 2.0,
+          sizeY: plume ? 3.6 + Math.random() * 3.0 : 2.2 + Math.random() * 2.6,
+          life: plume ? 1.6 + Math.random() * 1.0 : 0.75 + Math.random() * 0.6,
+          maxAlpha: plume ? 0.16 + Math.random() * 0.1 : 0.6 + Math.random() * 0.16,
+          growth: plume ? 2.8 : 1.7,
+          spin: 0.95,
+          kind: plume ? 2 : 1,
+          frame: plume ? 1 : Math.random() < 0.55 ? 2 : 3,
+        });
+      }
+    }
+  }
+
+  function emitCrestSpray(tsunami) {
+    const v = (Math.random() - 0.5) * (Math.random() < 0.78 ? 185 : 390);
+    tsunami.crestPoint(v, tmpPos);
+    const fwdSpeed = tsunami.state.speed * 0.42 + 3.0 + Math.random() * 6.5;
+    const lift = 0.45 + Math.random() * 0.3;
+    emit({
+      x: tmpPos.x + (Math.random() - 0.5) * 3.0,
+      y: tmpPos.y + (Math.random() - 0.35) * 2.0,
+      z: tmpPos.z + (Math.random() - 0.5) * 3.0,
+      vx: tsunami.dir.x * fwdSpeed + (Math.random() - 0.5) * 4.0,
+      vy: 1.8 + Math.random() * 4.8,
+      vz: tsunami.dir.y * fwdSpeed + (Math.random() - 0.5) * 4.0,
+      sizeX: 1.0 + Math.random() * 1.7,
+      sizeY: (1.0 + Math.random() * 1.7) * (0.85 + lift * 0.6),
+      life: 0.7 + Math.random() * 0.75,
+      maxAlpha: 0.48 + Math.random() * 0.22,
+      growth: 1.8,
+      spin: 1.1,
+      kind: 1,
+      frame: Math.random() < 0.5 ? 2 : 3,
+    });
+
+    // Occasional dense whitewater clumps breaking off the lip
+    if (Math.random() < 0.28) {
+      emit({
+        x: tmpPos.x + (Math.random() - 0.5) * 2.6,
+        y: tmpPos.y - 0.6 + Math.random() * 1.2,
+        z: tmpPos.z + (Math.random() - 0.5) * 2.6,
+        vx: tsunami.dir.x * (fwdSpeed * 0.75) + (Math.random() - 0.5) * 2.6,
+        vy: 1.2 + Math.random() * 2.8,
+        vz: tsunami.dir.y * (fwdSpeed * 0.75) + (Math.random() - 0.5) * 2.6,
+        sizeX: 2.2 + Math.random() * 2.6,
+        sizeY: 2.0 + Math.random() * 2.2,
+        life: 0.8 + Math.random() * 0.65,
+        maxAlpha: 0.5 + Math.random() * 0.16,
+        growth: 2.2,
+        spin: 0.9,
+        kind: 3,
+        frame: 0,
+      });
+    }
+  }
+
+  function emitCrestMist(tsunami) {
+    // Wind-sheared spindrift plumes ripped back off the crest
+    const v = (Math.random() - 0.5) * (Math.random() < 0.76 ? 180 : 380);
+    tsunami.crestPoint(v, tmpPos);
+    const sz = 3.4 + Math.random() * 4.2;
+    emit({
+      x: tmpPos.x + (Math.random() - 0.5) * 4.5,
+      y: tmpPos.y + 0.4 + Math.random() * 2.4,
+      z: tmpPos.z + (Math.random() - 0.5) * 4.5,
+      vx: tsunami.dir.x * (tsunami.state.speed * 0.22 + 0.6 + Math.random() * 2.4) + (Math.random() - 0.5) * 2.6,
+      vy: 1.1 + Math.random() * 2.6,
+      vz: tsunami.dir.y * (tsunami.state.speed * 0.22 + 0.6 + Math.random() * 2.4) + (Math.random() - 0.5) * 2.6,
+      sizeX: sz * 1.35,
+      sizeY: sz * 0.78,
+      life: 1.6 + Math.random() * 1.2,
+      maxAlpha: 0.13 + Math.random() * 0.11,
+      growth: 2.6,
+      spin: 0.5,
+      kind: 2,
+      frame: 1,
+    });
+  }
+
   function update(dt, tsunami, fogColor, fogDensity = 0.005) {
     if (fogColor) {
       uniforms.uFogColor.value.copy(fogColor);
-      uniforms.uTint.value.setRGB(0.90, 0.95, 0.98).lerp(fogColor, 0.25);
+      uniforms.uTint.value.setRGB(0.92, 0.96, 0.985).lerp(fogColor, 0.22);
     }
     uniforms.uFogDensity.value = fogDensity;
 
     if (tsunami && tsunami.state.active && tsunami.state.height > 2.0) {
       const hRatio = Math.min(1.25, tsunami.state.height / 20.0);
+      const step = Math.max(0.0001, dt);
 
-      // 1. DENSE TOE-FOAM & BASE-MIST CURTAIN: completely masks the wave-foot / sea / beach intersection!
-      const toeCount = Math.floor(20 * hRatio);
-      for (let i = 0; i < toeCount; i++) {
-        // Dense concentration across visible corridor (-110m..+110m), wider coverage out to +-230m
-        const v = (Math.random() - 0.5) * (Math.random() < 0.78 ? 190 : 420);
-        tsunami.toePoint(v, tmpPos);
-        const groundY = getTerrainHeight(tmpPos.x, tmpPos.z);
-        const baseH = Math.max(groundY + 1.2, tmpPos.y + 0.8);
-        const w = (12.0 + Math.random() * 13.0) * (0.7 + 0.3 * hRatio);
-
-        emit({
-          x: tmpPos.x + (Math.random() - 0.5) * 4.5,
-          y: baseH + Math.random() * 2.4,
-          z: tmpPos.z + (Math.random() - 0.5) * 4.5,
-          vx: tsunami.dir.x * (tsunami.state.speed * 0.55 + 3.5) + (Math.random() - 0.5) * 3.0,
-          vy: 1.4 + Math.random() * 3.2,
-          vz: tsunami.dir.y * (tsunami.state.speed * 0.55 + 3.5) + (Math.random() - 0.5) * 3.0,
-          sizeX: w * 1.35,
-          sizeY: w * 0.85,
-          life: 1.25 + Math.random() * 0.95,
-          maxAlpha: 0.68,
-          growth: 5.5,
-          spin: 0.75,
-          kind: 3,
-        });
+      toeDebt += step * (55 + 30 * hRatio);
+      while (toeDebt >= 1) {
+        toeDebt -= 1;
+        emitToeFoam(tsunami, hRatio);
       }
 
-      // 2. CURLING CREST LIP SPRAY & WIND-SHEARED ATMOSPHERIC MIST PLUMES
-      const crestCount = Math.floor(14 * hRatio);
-      for (let i = 0; i < crestCount; i++) {
-        const v = (Math.random() - 0.5) * (Math.random() < 0.76 ? 180 : 380);
-        tsunami.crestPoint(v, tmpPos);
-        const isMist = i % 3 === 0;
-        const sz = isMist ? 9.0 + Math.random() * 11.0 : 3.4 + Math.random() * 4.8;
-
-        // Spray whips off the curling lip both forward (plunging) and backward (wind-sheared spindrift!)
-        const fwd = isMist
-          ? -2.0 + Math.random() * 5.0
-          : tsunami.state.speed * 0.35 + 3.0 + Math.random() * 6.0;
-
-        emit({
-          x: tmpPos.x + (Math.random() - 0.5) * 3.5,
-          y: tmpPos.y + (Math.random() - 0.35) * 2.2,
-          z: tmpPos.z + (Math.random() - 0.5) * 3.5,
-          vx: tsunami.dir.x * fwd + (Math.random() - 0.5) * 4.2,
-          vy: (isMist ? 1.8 : 2.5) + Math.random() * 4.5,
-          vz: tsunami.dir.y * fwd + (Math.random() - 0.5) * 4.2,
-          sizeX: sz * 1.25,
-          sizeY: sz * 0.95,
-          life: isMist ? 2.2 + Math.random() * 1.4 : 0.95 + Math.random() * 0.8,
-          maxAlpha: isMist ? 0.38 : 0.62,
-          growth: isMist ? 5.2 : 2.8,
-          spin: 0.65,
-          kind: isMist ? 2 : 1,
-        });
+      crestDebt += step * (65 + 40 * hRatio);
+      while (crestDebt >= 1) {
+        crestDebt -= 1;
+        emitCrestSpray(tsunami);
       }
+
+      mistDebt += step * (10 + 8 * hRatio);
+      while (mistDebt >= 1) {
+        mistDebt -= 1;
+        emitCrestMist(tsunami);
+      }
+    } else {
+      toeDebt = 0;
+      crestDebt = 0;
+      mistDebt = 0;
     }
 
     // Integrate active billboards
@@ -332,20 +568,20 @@ export function createParticleEffects(scene, getTerrainHeight) {
       const i4 = i * 4;
 
       if (kind === 1) {
-        // Plunging spray droplets
-        velocities[i3 + 1] -= 11.5 * dt;
-        velocities[i3] *= 1 - 0.65 * dt;
-        velocities[i3 + 2] *= 1 - 0.65 * dt;
+        // Plunging spray sheets & droplets
+        velocities[i3 + 1] -= 11.8 * dt;
+        velocities[i3] *= 1 - 0.7 * dt;
+        velocities[i3 + 2] *= 1 - 0.7 * dt;
       } else if (kind === 3) {
-        // Rolling toe-foam boil (hugs water/ground surface and billows outward)
-        velocities[i3 + 1] -= 3.2 * dt;
-        velocities[i3] *= 1 - 1.15 * dt;
-        velocities[i3 + 2] *= 1 - 1.15 * dt;
+        // Rolling churning whitewater foam (hugs water/ground and billows outward)
+        velocities[i3 + 1] -= 3.4 * dt;
+        velocities[i3] *= 1 - 1.2 * dt;
+        velocities[i3 + 2] *= 1 - 1.2 * dt;
       } else {
-        // High atmospheric sea-mist cloud
-        velocities[i3 + 1] -= 0.6 * dt;
-        velocities[i3] *= 1 - 1.25 * dt;
-        velocities[i3 + 2] *= 1 - 1.25 * dt;
+        // Drifting sea-mist plume
+        velocities[i3 + 1] -= 0.5 * dt;
+        velocities[i3] *= 1 - 1.1 * dt;
+        velocities[i3 + 2] *= 1 - 1.1 * dt;
       }
 
       offsets[i3] += velocities[i3] * dt;
@@ -356,8 +592,8 @@ export function createParticleEffects(scene, getTerrainHeight) {
       params[i4 + 1] += growthRates[i] * dt * 0.9;
       params[i4 + 3] += spinRates[i] * dt;
 
-      const fadeIn = Math.min(1.0, normAge * 5.0);
-      const fadeOut = Math.pow(1.0 - normAge, 1.45);
+      const fadeIn = Math.min(1.0, normAge * 6.0);
+      const fadeOut = Math.pow(1.0 - normAge, 1.4);
       params[i4 + 2] = fadeIn * fadeOut * maxAlphas[i];
     }
 
@@ -367,6 +603,9 @@ export function createParticleEffects(scene, getTerrainHeight) {
   }
 
   function reset() {
+    toeDebt = 0;
+    crestDebt = 0;
+    mistDebt = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       kinds[i] = 0;
       params[i * 4 + 2] = 0;

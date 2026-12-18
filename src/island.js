@@ -895,14 +895,26 @@ function createIslandTerrainMaterial(textures, wetUniform) {
         vec2 uvFine = vTerrainWorldPos.xz * 0.115;
         vec2 uvMacro = vTerrainWorldPos.xz * 0.033 + vec2(0.37, 0.61);
 
-        vec3 sandCol = mix(texture2D(uSandDiff, uvFine * 1.15).rgb, texture2D(uSandDiff, uvMacro).rgb, 0.35);
-        vec3 trailCol = mix(texture2D(uTrailDiff, uvFine).rgb, texture2D(uTrailDiff, uvMacro).rgb, 0.35);
-        vec3 grassCol = mix(texture2D(uGrassDiff, uvFine).rgb, texture2D(uGrassDiff, uvMacro).rgb, 0.42);
-        // Subtle sun-kissed variation across grassy hills
-        grassCol *= mix(0.84, 1.14, macroVar);
-        vec3 rockCol = mix(texture2D(map, uvFine * 0.85).rgb, texture2D(map, uvMacro * 0.9).rgb, 0.38);
-
-        vec3 blendedAlbedo = sandCol * wSand + trailCol * wTrail + grassCol * wGrass + rockCol * wRock;
+        // Only sample biome texture sets that actually contribute (16 -> ~4-6 fetches per pixel)
+        vec3 blendedAlbedo = vec3(0.0);
+        if (wSand > 0.004) {
+          vec3 sandCol = mix(texture2D(uSandDiff, uvFine * 1.15).rgb, texture2D(uSandDiff, uvMacro).rgb, 0.35);
+          blendedAlbedo += sandCol * wSand;
+        }
+        if (wTrail > 0.004) {
+          vec3 trailCol = mix(texture2D(uTrailDiff, uvFine).rgb, texture2D(uTrailDiff, uvMacro).rgb, 0.35);
+          blendedAlbedo += trailCol * wTrail;
+        }
+        if (wGrass > 0.004) {
+          vec3 grassCol = mix(texture2D(uGrassDiff, uvFine).rgb, texture2D(uGrassDiff, uvMacro).rgb, 0.42);
+          // Subtle sun-kissed variation across grassy hills
+          grassCol *= mix(0.84, 1.14, macroVar);
+          blendedAlbedo += grassCol * wGrass;
+        }
+        if (wRock > 0.004) {
+          vec3 rockCol = mix(texture2D(map, uvFine * 0.85).rgb, texture2D(map, uvMacro * 0.9).rgb, 0.38);
+          blendedAlbedo += rockCol * wRock;
+        }
         // Wet shoreline sand/rock darkens realistically from water saturation
         blendedAlbedo *= mix(1.0, 0.50, wetFactor);
 
@@ -912,12 +924,12 @@ function createIslandTerrainMaterial(textures, wetUniform) {
       .replace(
         '#include <roughnessmap_fragment>',
         /* glsl */ `
-        float sandR = texture2D(uSandRough, uvFine * 1.15).r;
-        float trailR = texture2D(uTrailRough, uvFine).r;
-        float grassR = texture2D(uGrassRough, uvFine).r;
-        float rockR = texture2D(roughnessMap, uvFine * 0.85).r;
+        float blendedRough = 0.0;
+        if (wSand > 0.004) blendedRough += texture2D(uSandRough, uvFine * 1.15).r * wSand;
+        if (wTrail > 0.004) blendedRough += texture2D(uTrailRough, uvFine).r * wTrail;
+        if (wGrass > 0.004) blendedRough += texture2D(uGrassRough, uvFine).r * wGrass;
+        if (wRock > 0.004) blendedRough += texture2D(roughnessMap, uvFine * 0.85).r * wRock;
 
-        float blendedRough = sandR * wSand + trailR * wTrail + grassR * wGrass + rockR * wRock;
         // Wet sand drops roughness after tsunami recedes for subtle sky/light reflection
         float wetRough = mix(0.58, 0.24, uPostWaveWet);
         float roughnessFactor = roughness * mix(clamp(blendedRough, 0.76, 0.98), wetRough, wetFactor);
@@ -926,12 +938,12 @@ function createIslandTerrainMaterial(textures, wetUniform) {
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
-        vec3 sandN = texture2D(uSandNor, uvFine * 1.15).xyz * 2.0 - 1.0;
-        vec3 trailN = texture2D(uTrailNor, uvFine).xyz * 2.0 - 1.0;
-        vec3 grassN = texture2D(uGrassNor, uvFine).xyz * 2.0 - 1.0;
-        vec3 rockN = texture2D(normalMap, uvFine * 0.85).xyz * 2.0 - 1.0;
-
-        vec3 mapN = normalize(sandN * wSand + trailN * wTrail + grassN * wGrass + rockN * wRock);
+        vec3 mapN = vec3(0.0);
+        if (wSand > 0.004) mapN += (texture2D(uSandNor, uvFine * 1.15).xyz * 2.0 - 1.0) * wSand;
+        if (wTrail > 0.004) mapN += (texture2D(uTrailNor, uvFine).xyz * 2.0 - 1.0) * wTrail;
+        if (wGrass > 0.004) mapN += (texture2D(uGrassNor, uvFine).xyz * 2.0 - 1.0) * wGrass;
+        if (wRock > 0.004) mapN += (texture2D(normalMap, uvFine * 0.85).xyz * 2.0 - 1.0) * wRock;
+        mapN = normalize(length(mapN) > 1e-5 ? mapN : vec3(0.0, 0.0, 1.0));
         mapN.xy *= normalScale * mix(1.0, 0.45, wetFactor);
         normal = normalize(tbn * mapN);
         `
@@ -1045,7 +1057,7 @@ function buildProceduralPalmGeometries() {
         const leafWidth = 0.11 + 0.085 * leafEnvelope;
 
         for (const side of [-1, 1]) {
-          const blade = new THREE.PlaneGeometry(leafWidth, leafLen, 1, 3);
+          const blade = new THREE.PlaneGeometry(leafWidth, leafLen, 1, 2);
           const pos = blade.attributes.position;
           for (let k = 0; k < pos.count; k++) {
             const bx = pos.getX(k);
@@ -1104,7 +1116,8 @@ function buildProceduralPalmGeometries() {
           THREE.MathUtils.lerp(0.05, 0.012, u0),
           len + 0.02,
           4,
-          1
+          1,
+          true
         );
         const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
         const q = new THREE.Quaternion().setFromUnitVectors(

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { STUDENTS_DATA } from './studentsData.js';
 import { bayToWorld } from './island.js';
 
@@ -342,6 +344,123 @@ function applyStudentHairColor(root, student, hasSeparateHairMesh, matPool = nul
   });
 }
 
+// Collapse the 124k-triangle Mixamo skinned meshes down to a game-ready budget while
+// keeping bind-pose UVs, normals and skin weights intact (huge win for 29 clones + shadow pass).
+async function optimizePrefabSkinnedMeshes(root, targetTriangles) {
+  const stats = { before: 0, after: 0, simplified: [] };
+  if (!MeshoptSimplifier.supported) return stats;
+  await MeshoptSimplifier.ready;
+
+  root.traverse((obj) => {
+    if (!obj.isSkinnedMesh || !obj.geometry) return;
+    const geo = obj.geometry;
+    const posAttr = geo.attributes.position;
+    if (!posAttr) return;
+    const srcIndex = geo.index ? geo.index.array : null;
+    const srcTris = Math.floor((srcIndex ? srcIndex.length : posAttr.count) / 3);
+    stats.before += srcTris;
+    if (srcTris <= targetTriangles * 1.25) {
+      stats.after += srcTris;
+      return;
+    }
+
+    let indexed = geo;
+    try {
+      if (!geo.index) indexed = mergeVertices(geo, 1e-4);
+    } catch (err) {
+      console.warn('[students] mergeVertices skipped:', err);
+      stats.after += srcTris;
+      return;
+    }
+
+    const pos = indexed.attributes.position;
+    const vertCount = pos.count;
+    const indices = new Uint32Array(indexed.index.array);
+    const uvAttr = indexed.attributes.uv;
+    const normAttr = indexed.attributes.normal;
+
+    // Attribute-aware simplification protects UV seams and surface shading while decimating
+    const attrs = new Float32Array(vertCount * 5);
+    for (let i = 0; i < vertCount; i++) {
+      const o = i * 5;
+      attrs[o] = uvAttr ? uvAttr.getX(i) : 0;
+      attrs[o + 1] = uvAttr ? uvAttr.getY(i) : 0;
+      attrs[o + 2] = normAttr ? normAttr.getX(i) : 0;
+      attrs[o + 3] = normAttr ? normAttr.getY(i) : 1;
+      attrs[o + 4] = normAttr ? normAttr.getZ(i) : 0;
+    }
+
+    const targetIndexCount = Math.min(indices.length, targetTriangles * 3);
+    let simplifiedIndex;
+    try {
+      const [result] = MeshoptSimplifier.simplifyWithAttributes(
+        indices,
+        new Float32Array(pos.array),
+        3,
+        attrs,
+        5,
+        [0.6, 0.6, 0.25, 0.25, 0.25],
+        null,
+        targetIndexCount,
+        0.03,
+        ['LockBorder']
+      );
+      simplifiedIndex = result;
+    } catch (err) {
+      console.warn('[students] simplifyWithAttributes skipped:', err);
+      stats.after += srcTris;
+      return;
+    }
+
+    if (!simplifiedIndex || simplifiedIndex.length === 0 || simplifiedIndex.length >= indices.length * 0.92) {
+      stats.after += srcTris;
+      return;
+    }
+
+    // Compact referenced vertices into fresh attribute buffers
+    const newVertCount = new Uint32Array(simplifiedIndex.length);
+    const remap = new Int32Array(vertCount).fill(-1);
+    let nextVert = 0;
+    for (let i = 0; i < simplifiedIndex.length; i++) {
+      const oldIdx = simplifiedIndex[i];
+      let ni = remap[oldIdx];
+      if (ni === -1) {
+        ni = nextVert++;
+        remap[oldIdx] = ni;
+      }
+      newVertCount[i] = ni;
+    }
+
+    const newGeo = new THREE.BufferGeometry();
+    for (const name of Object.keys(indexed.attributes)) {
+      const attr = indexed.attributes[name];
+      const itemSize = attr.itemSize;
+      const out = new attr.array.constructor(nextVert * itemSize);
+      for (let oldIdx = 0; oldIdx < vertCount; oldIdx++) {
+        const ni = remap[oldIdx];
+        if (ni === -1) continue;
+        const srcOff = oldIdx * itemSize;
+        const dstOff = ni * itemSize;
+        for (let k = 0; k < itemSize; k++) out[dstOff + k] = attr.array[srcOff + k];
+      }
+      newGeo.setAttribute(name, new THREE.BufferAttribute(out, itemSize, attr.normalized));
+    }
+    newGeo.setIndex(new THREE.BufferAttribute(newVertCount, 1));
+    newGeo.computeBoundingBox();
+    newGeo.computeBoundingSphere();
+
+    obj.geometry = newGeo;
+    if (indexed !== geo) indexed.dispose();
+    geo.dispose();
+
+    const finalTris = Math.floor(newVertCount.length / 3);
+    stats.after += finalTris;
+    stats.simplified.push({ name: obj.name, from: srcTris, to: finalTris });
+  });
+
+  return stats;
+}
+
 async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLoader, fallbackMapsPromise) {
   const clips = {};
   const loadedFiles = [];
@@ -380,7 +499,9 @@ async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLo
       if (baseScene) {
         const wrapper = new THREE.Group();
         wrapper.add(baseScene);
+        const simplifyStats = await optimizePrefabSkinnedMeshes(baseScene, genderKey === 'girl' ? 15000 : 9000);
         const normalized = stampNormalizedHeightAndMaterials(wrapper, fallbackMaps);
+        normalized.meta.simplify = simplifyStats;
         return {
           ...normalized,
           clips,
@@ -435,7 +556,9 @@ async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLo
   if (baseScene) {
     const wrapper = new THREE.Group();
     wrapper.add(baseScene);
+    const simplifyStats = await optimizePrefabSkinnedMeshes(baseScene, genderKey === 'girl' ? 15000 : 9000);
     const normalized = stampNormalizedHeightAndMaterials(wrapper, fallbackMaps);
+    normalized.meta.simplify = simplifyStats;
     return {
       ...normalized,
       clips,
@@ -448,7 +571,9 @@ async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLo
   const gltf = await gltfLoader.loadAsync(GLB_FALLBACK_PATHS[genderKey]);
   const wrapper = new THREE.Group();
   wrapper.add(gltf.scene);
+  const simplifyStats = await optimizePrefabSkinnedMeshes(gltf.scene, genderKey === 'girl' ? 15000 : 9000);
   const normalized = stampNormalizedHeightAndMaterials(wrapper, fallbackMaps);
+  normalized.meta.simplify = simplifyStats;
   return {
     ...normalized,
     clips: {},

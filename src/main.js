@@ -60,7 +60,9 @@ async function initApp() {
   const startBar = document.getElementById('start-bar');
   const endBar = document.getElementById('end-bar');
   const topRightControls = document.getElementById('top-right-controls');
-  const statusBanner = document.getElementById('status-banner');
+  const btnSettings = document.getElementById('btn-settings');
+  const settingsPanel = document.getElementById('settings-panel');
+  const settingsWrap = document.getElementById('settings-wrap');
 
   // 1. Core renderer, camera, lights, shadows, fog & OrbitControls
   const sceneCtx = createSceneContext(container);
@@ -132,6 +134,7 @@ async function initApp() {
 
   // 8. Minimalist text-only UI state synchronization
   function handleModeChange(mode) {
+    closeSettings();
     if (mode === 'idle') {
       startBar.classList.remove('ui-hidden');
       endBar.classList.add('ui-hidden');
@@ -153,15 +156,6 @@ async function initApp() {
     }
   }
 
-  function handleBanner(text) {
-    if (!text) {
-      statusBanner.classList.remove('visible');
-    } else {
-      statusBanner.textContent = text;
-      statusBanner.classList.add('visible');
-    }
-  }
-
   // 9. Cinematic Auto-Camera & Tsunami Director
   director = createDirector({
     sceneCtx,
@@ -177,8 +171,26 @@ async function initApp() {
     audio,
     uiCallbacks: {
       onModeChange: handleModeChange,
-      onBanner: handleBanner,
     },
+  });
+
+  // Settings gear: audio & graphics controls collapse into one menu
+  function closeSettings() {
+    settingsPanel.classList.add('ui-hidden');
+    btnSettings.classList.remove('open');
+  }
+  btnSettings.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = settingsPanel.classList.contains('ui-hidden');
+    if (opening) {
+      settingsPanel.classList.remove('ui-hidden');
+      btnSettings.classList.add('open');
+    } else {
+      closeSettings();
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!settingsWrap.contains(e.target)) closeSettings();
   });
 
   // Wire minimalist UI buttons

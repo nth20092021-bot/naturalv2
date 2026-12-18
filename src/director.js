@@ -121,8 +121,6 @@ export function createDirector({
     slowMoTimer: 0,
     slowMoDuration: 1.2,
     timeScale: 1.0,
-    bannerShownWarning: false,
-    bannerShownPassed: false,
     cutToRightDone: false,
   };
 
@@ -211,8 +209,6 @@ export function createDirector({
     state.impactShake = 0;
     state.slowMoTimer = 0;
     state.timeScale = 1.0;
-    state.bannerShownWarning = false;
-    state.bannerShownPassed = false;
     state.cutToRightDone = false;
     sceneCtx.controls.enabled = false;
 
@@ -264,7 +260,6 @@ export function createDirector({
     state.timeScale = 1.0;
     state.cutToRightDone = false;
     skySystem.applyMix(0, sceneCtx, oceanSystem);
-    if (uiCallbacks?.onBanner) uiCallbacks.onBanner('');
   }
 
   function evaluateTsunamiAndWeather(t, dt) {
@@ -475,27 +470,6 @@ export function createDirector({
     );
   }
 
-  function updateBanners(t) {
-    if (!uiCallbacks?.onBanner) return;
-    // Banner 1: "Sóng thần đang ập đến" (fades in at 0.5s, fades out at 6.8s)
-    if (t >= 0.5 && t < 6.8 && !state.bannerShownWarning) {
-      state.bannerShownWarning = true;
-      uiCallbacks.onBanner('Sóng thần đang ập đến');
-    } else if (t >= 6.8 && t < 18.2 && state.bannerShownWarning) {
-      state.bannerShownWarning = false;
-      uiCallbacks.onBanner('');
-    }
-
-    // Banner 2: "Thảm họa đã qua" (fades in at 18.5s during full-map aftermath sweep, fades out at 24.2s)
-    if (t >= 18.5 && t < 24.2 && !state.bannerShownPassed) {
-      state.bannerShownPassed = true;
-      uiCallbacks.onBanner('Thảm họa đã qua');
-    } else if (t >= 24.2 && state.bannerShownPassed) {
-      state.bannerShownPassed = false;
-      uiCallbacks.onBanner('');
-    }
-  }
-
   function update(dt, elapsedTime) {
     if (state.mode === 'idle') {
       state.idleClock += dt;
@@ -514,7 +488,6 @@ export function createDirector({
       const t = state.timeline;
 
       evaluateTsunamiAndWeather(t, dt);
-      updateBanners(t);
       evaluateAutoCamera(t, dt, elapsedTime);
 
       audio?.update(elapsedTime, t, 'playing');
@@ -522,7 +495,6 @@ export function createDirector({
       if (t >= TOTAL_DURATION) {
         state.mode = 'ended';
         tsunami.reset();
-        if (uiCallbacks?.onBanner) uiCallbacks.onBanner('');
         if (uiCallbacks?.onModeChange) uiCallbacks.onModeChange('ended');
       }
       return;
