@@ -141,7 +141,7 @@
         transform: translateY(0);
       }
 
-      /* Top-right tiny subtle settings buttons */
+      /* Top-right settings gear + dropdown */
       #top-right-controls {
         position: absolute;
         top: 18px;
@@ -149,6 +149,48 @@
         display: flex;
         gap: 8px;
         transition: opacity 0.45s ease, visibility 0.45s ease;
+      }
+      #settings-wrap {
+        position: relative;
+        pointer-events: auto;
+      }
+      .gear-btn {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        color: rgba(245, 242, 240, 0.82);
+      }
+      .gear-btn svg {
+        display: block;
+        transition: transform 0.35s ease;
+      }
+      .gear-btn.open svg {
+        transform: rotate(60deg);
+      }
+      #settings-panel {
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px;
+        border-radius: 16px;
+        background: rgba(15, 21, 30, 0.52);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        pointer-events: auto;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
+      }
+      #settings-panel .tiny-btn {
+        white-space: nowrap;
+        padding: 7px 14px;
       }
       .tiny-btn {
         padding: 5px 12px;
@@ -162,31 +204,6 @@
       .tiny-btn:hover {
         color: rgba(255, 255, 255, 0.95);
         background: rgba(24, 32, 44, 0.48);
-      }
-
-      /* Top-center slim disaster status line */
-      #status-banner {
-        position: absolute;
-        top: 34px;
-        left: 50%;
-        transform: translateX(-50%);
-        padding: 6px 20px;
-        border-radius: 999px;
-        background: rgba(15, 21, 30, 0.34);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        color: rgba(248, 245, 242, 0.9);
-        font-size: 13px;
-        font-weight: 300;
-        letter-spacing: 0.14em;
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity 0.85s ease, visibility 0.85s ease;
-      }
-      #status-banner.visible {
-        opacity: 1;
-        visibility: visible;
       }
 
       /* Bottom-center primary action clusters */
@@ -206,7 +223,7 @@
         pointer-events: none !important;
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-Cy5LwWgt.js"></script>
+    <script type="module" crossorigin src="./assets/index-BjBjLrrG.js"></script>
   </head>
   <body>
     <div id="loading-overlay">
@@ -225,11 +242,19 @@
 
     <div id="ui-layer">
       <div id="top-right-controls">
-        <button id="btn-audio" class="glass-btn tiny-btn" type="button">Âm thanh: Bật</button>
-        <button id="btn-quality" class="glass-btn tiny-btn" type="button">Chất lượng: Cao</button>
+        <div id="settings-wrap">
+          <button id="btn-settings" class="glass-btn gear-btn" type="button" aria-label="Cài đặt" title="Cài đặt">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+          <div id="settings-panel" class="ui-hidden">
+            <button id="btn-audio" class="glass-btn tiny-btn" type="button">Âm thanh: Bật</button>
+            <button id="btn-quality" class="glass-btn tiny-btn" type="button">Chất lượng: Cao</button>
+          </div>
+        </div>
       </div>
-
-      <div id="status-banner"></div>
 
       <div id="start-bar" class="bottom-bar">
         <button id="btn-start" class="glass-btn" type="button">Bắt đầu</button>
