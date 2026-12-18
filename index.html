@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23eda89c'/%3E%3C/svg%3E"
+    />
+    <title>Game natural</title>
+    <meta name="description" content="Game natural — Hòn đảo sinh tồn & sóng thần 3D." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://nth20092021-bot.github.io/naturalv2/" />
+    <meta property="og:title" content="Game natural" />
+    <meta property="og:description" content="Hòn đảo sinh tồn & sóng thần 3D" />
+    <meta property="og:image" content="https://nth20092021-bot.github.io/naturalv2/og-cover.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Game natural" />
+    <meta name="twitter:description" content="Hòn đảo sinh tồn & sóng thần 3D" />
+    <meta name="twitter:image" content="https://nth20092021-bot.github.io/naturalv2/og-cover.jpg" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0d141c;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Loading Screen (pure minimal text, no icons) */
+      #loading-overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0e1722;
+        color: rgba(242, 236, 234, 0.82);
+        font-size: 13px;
+        font-weight: 400;
+        letter-spacing: 0.12em;
+        z-index: 30;
+        transition: opacity 0.55s ease, visibility 0.55s ease;
+      }
+      #loading-overlay.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      /* Minimalist Frosted-Glass UI Layer (Zero icons, zero clutter) */
+      #lens-overlay {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+        z-index: 6;
+      }
+      #ui-layer {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      .glass-btn {
+        pointer-events: auto;
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(18, 24, 34, 0.42);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: rgba(252, 248, 246, 0.94);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        padding: 10px 26px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 0.25s ease, border-color 0.25s ease, opacity 0.4s ease,
+          transform 0.2s ease;
+      }
+      .glass-btn:hover {
+        background: rgba(28, 38, 52, 0.62);
+        border-color: rgba(255, 255, 255, 0.42);
+        transform: translateY(-1px);
+      }
+      .glass-btn:active {
+        transform: translateY(0);
+      }
+
+      /* Top-right tiny subtle settings buttons */
+      #top-right-controls {
+        position: absolute;
+        top: 18px;
+        right: 20px;
+        display: flex;
+        gap: 8px;
+        transition: opacity 0.45s ease, visibility 0.45s ease;
+      }
+      .tiny-btn {
+        padding: 5px 12px;
+        font-size: 11px;
+        font-weight: 400;
+        letter-spacing: 0.04em;
+        color: rgba(245, 242, 240, 0.72);
+        background: rgba(16, 22, 30, 0.28);
+        border-color: rgba(255, 255, 255, 0.14);
+      }
+      .tiny-btn:hover {
+        color: rgba(255, 255, 255, 0.95);
+        background: rgba(24, 32, 44, 0.48);
+      }
+
+      /* Top-center slim disaster status line */
+      #status-banner {
+        position: absolute;
+        top: 34px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 6px 20px;
+        border-radius: 999px;
+        background: rgba(15, 21, 30, 0.34);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: rgba(248, 245, 242, 0.9);
+        font-size: 13px;
+        font-weight: 300;
+        letter-spacing: 0.14em;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.85s ease, visibility 0.85s ease;
+      }
+      #status-banner.visible {
+        opacity: 1;
+        visibility: visible;
+      }
+
+      /* Bottom-center primary action clusters */
+      .bottom-bar {
+        position: absolute;
+        bottom: 34px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 12px;
+        transition: opacity 0.45s ease, visibility 0.45s ease;
+      }
+
+      .ui-hidden {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/index-Bht0qJHn.js"></script>
+  </head>
+  <body>
+    <div id="loading-overlay">
+      <span id="loading-status">Đang khởi tạo...</span>
+    </div>
+
+    <canvas id="lens-overlay"></canvas>
+
+    <div id="ui-layer">
+      <div id="top-right-controls">
+        <button id="btn-audio" class="glass-btn tiny-btn" type="button">Âm thanh: Bật</button>
+        <button id="btn-quality" class="glass-btn tiny-btn" type="button">Chất lượng: Cao</button>
+      </div>
+
+      <div id="status-banner"></div>
+
+      <div id="start-bar" class="bottom-bar">
+        <button id="btn-start" class="glass-btn" type="button">Bắt đầu</button>
+      </div>
+
+      <div id="end-bar" class="bottom-bar ui-hidden">
+        <button id="btn-replay" class="glass-btn" type="button">Xem lại</button>
+        <button id="btn-free" class="glass-btn" type="button">Chế độ tự do</button>
+      </div>
+    </div>
+
+    <div id="app"></div>
+  </body>
+</html>
