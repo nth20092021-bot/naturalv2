@@ -218,8 +218,10 @@ const OCEAN_VERTEX_SHADER = /* glsl */ `
     vec3 worldPos = basePos + disp + vec3(uTsuDir.x * tS, tH, uTsuDir.y * tS);
     vWorldPos = worldPos;
 
-    vec3 gN = normalize(cross(binormal, tangent));
-    vNormal = normalize(tsuNormal + vec3(gN.x, gN.y - 1.0, gN.z) * (1.0 - vTsuWallMask * 0.75));
+    vec3 rawGN = cross(binormal, tangent);
+    vec3 gN = length(rawGN) > 1e-5 ? normalize(rawGN) : vec3(0.0, 1.0, 0.0);
+    vec3 rawN = tsuNormal + vec3(gN.x, gN.y - 1.0, gN.z) * (1.0 - vTsuWallMask * 0.75);
+    vNormal = length(rawN) > 1e-5 ? normalize(rawN) : vec3(0.0, 1.0, 0.0);
     vCrest = clamp(crestAccum * 0.28 * farDamping, -1.0, 1.5);
 
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
@@ -341,6 +343,16 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     return sum;
   }
 
+  vec3 safeNormalize(vec3 v) {
+    float len = length(v);
+    return len > 1e-5 ? (v / len) : vec3(0.0, 1.0, 0.0);
+  }
+
+  vec2 safeNormalize2(vec2 v) {
+    float len = length(v);
+    return len > 1e-5 ? (v / len) : vec2(0.0);
+  }
+
   // True 3D world-space normal perturbation (smooth even calm sea, turbulent tsunami face)
   vec3 perturbWaterNormal3D(vec3 worldPos, vec3 baseN, float distToCam) {
     float fade = 1.0 - smoothstep(24.0, 125.0, distToCam);
@@ -362,7 +374,7 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     // Project 3D gradient onto surface tangent plane
     vec3 surfGrad = grad - baseN * dot(grad, baseN);
     float strength = mix(0.07, 0.28, vTsuWallMask) * fade;
-    return normalize(baseN - surfGrad * strength);
+    return safeNormalize(baseN - surfGrad * strength);
   }
 
   float sampleTerrainExact(vec2 xz) {
@@ -392,7 +404,7 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     }
     float clampedDepth = max(waterDepth, 0.0);
 
-    vec3 baseN = normalize(vNormal);
+    vec3 baseN = safeNormalize(vNormal);
     vec3 N = perturbWaterNormal3D(vWorldPos, baseN, distToCam);
 
     // 1. Depth & offshore color absorption
@@ -402,7 +414,7 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     vec3 baseWater = mix(uShallowColor, uMidColor, shallowToMid);
     baseWater = mix(baseWater, uDeepColor, clamp(midToDeep * 0.82 + offshoreFactor * 0.35, 0.0, 1.0));
 
-    vec3 sunDir = normalize(uSunDir);
+    vec3 sunDir = safeNormalize(uSunDir);
     float backLit = pow(clamp(dot(V, -sunDir), 0.0, 1.0), 2.8);
     float crestLift = clamp(vCrest * 0.6 + 0.35, 0.0, 1.0);
     baseWater += uShallowColor * (0.26 * backLit * crestLift + 0.07 * max(dot(N, sunDir), 0.0));
@@ -418,7 +430,7 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
 
       // Emerald-turquoise Subsurface Scattering (SSS) glowing inside the thin pitching upper wave crest
       vec3 emeraldSSS = vec3(0.11, 0.68, 0.64);
-      float sssView = 0.45 + 0.55 * pow(1.0 - abs(dot(N, V)), 1.6) + 0.5 * backLit;
+      float sssView = 0.45 + 0.55 * pow(max(1.0 - abs(dot(N, V)), 0.0), 1.6) + 0.5 * backLit;
       baseWater += emeraldSSS * vTsuThinness * sssView * 0.62 * uTsuActive;
 
       floodLand = smoothstep(-1.2, 0.6, terrainY) * uTsuFloodMix;
@@ -426,8 +438,8 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // 2. Fresnel sky reflection (strongly attenuated inside the concave tsunami barrel so dark deep water & emerald SSS dominate!)
-    float NdotV = abs(dot(N, V));
-    float fresnel = 0.025 + 0.975 * pow(1.0 - NdotV, 4.6);
+    float NdotV = clamp(abs(dot(N, V)), 0.0, 1.0);
+    float fresnel = 0.025 + 0.975 * pow(max(1.0 - NdotV, 0.0), 4.6);
     float shallowClarity = smoothstep(0.0, 2.2, clampedDepth);
     fresnel *= mix(0.42, 0.72, shallowClarity) * mix(1.0, 0.18, vTsuWallMask * uTsuActive);
 
@@ -435,8 +447,8 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     float reflElev = clamp(R.y, 0.0, 1.0);
     vec3 skyRefl = mix(uSkyHorizonColor, uSkyMidColor, smoothstep(0.0, 0.22, reflElev));
     skyRefl = mix(skyRefl, uSkyZenithColor, smoothstep(0.18, 0.65, reflElev));
-    vec2 reflXZ = normalize(R.xz + vec2(0.0001));
-    vec2 sunXZ = normalize(sunDir.xz + vec2(0.0001));
+    vec2 reflXZ = safeNormalize2(R.xz);
+    vec2 sunXZ = safeNormalize2(sunDir.xz);
     float reflSunAlign = pow(max(dot(reflXZ, sunXZ), 0.0), 2.4);
     float lowAngleRefl = 1.0 - smoothstep(0.0, 0.42, reflElev);
     skyRefl = mix(skyRefl, uSkyHorizonSunColor, reflSunAlign * lowAngleRefl * 0.72);
@@ -444,7 +456,8 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     vec3 waterColor = mix(baseWater, skyRefl, fresnel * (1.0 - floodLand * 0.4));
 
     // 3. Softened specular highlight
-    vec3 H = normalize(sunDir + V);
+    vec3 halfVec = sunDir + V;
+    vec3 H = length(halfVec) > 1e-5 ? normalize(halfVec) : N;
     float NdotH = max(dot(N, H), 0.0);
     float specCore = pow(NdotH, 240.0) * 0.92;
     float specSheen = pow(NdotH, 28.0) * 0.12;
@@ -504,6 +517,7 @@ const OCEAN_FRAGMENT_SHADER = /* glsl */ `
     shoreAlpha *= smoothstep(0.0, 0.06, clampedDepth);
     float alpha = mix(shoreAlpha, 1.0, combinedFog);
 
+    waterColor = clamp(waterColor, vec3(0.0), vec3(12.0));
     gl_FragColor = vec4(waterColor, alpha);
   }
 `;

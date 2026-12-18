@@ -143,8 +143,10 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     vec3 sunDir = normalize(uSunDir);
 
     // Azimuthal alignment toward the rising sun
-    vec2 flatDir = normalize(dir.xz + vec2(0.0001));
-    vec2 flatSun = normalize(sunDir.xz + vec2(0.0001));
+    float dirLenXZ = length(dir.xz);
+    vec2 flatDir = dirLenXZ > 1e-5 ? (dir.xz / dirLenXZ) : vec2(0.0);
+    float sunLenXZ = length(sunDir.xz);
+    vec2 flatSun = sunLenXZ > 1e-5 ? (sunDir.xz / sunLenXZ) : vec2(0.0, -1.0);
     float sunAzimuth = clamp(dot(flatDir, flatSun) * 0.5 + 0.5, 0.0, 1.0);
     float sunCos = max(dot(dir, sunDir), 0.0);
 
@@ -208,6 +210,7 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
       skyColor = uHorizonColor;
     }
 
+    skyColor = clamp(skyColor, vec3(0.0), vec3(12.0));
     gl_FragColor = vec4(skyColor, 1.0);
   }
 `;

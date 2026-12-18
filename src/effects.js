@@ -164,6 +164,7 @@ export function createParticleEffects(scene, getTerrainHeight) {
 
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
         vec3 col = mix(uTint * tex.rgb, uFogColor, clamp(fogFactor, 0.0, 1.0));
+        col = clamp(col, vec3(0.0), vec3(8.0));
         gl_FragColor = vec4(col, alpha);
       }
     `,

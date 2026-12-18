@@ -1804,7 +1804,16 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
     }
   }
 
+  let breezeAccum = 0;
+
   function updateVegetation(dt, elapsedTime, tsunami) {
+    if (!tsunami) {
+      breezeAccum += dt;
+      if (breezeAccum < 1 / 30) return;
+      breezeAccum = 0;
+    } else {
+      breezeAccum = 0;
+    }
     const dir = tsunami ? tsunami.dir : { x: -0.6, y: -0.8 };
     const isActiveWave = Boolean(tsunami?.state?.active);
     const recede = tsunami?.state?.recedeFlow || 0;

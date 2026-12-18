@@ -9,13 +9,13 @@ export function createPostProcessing(renderer, scene, camera) {
   const width = window.innerWidth;
   const height = window.innerHeight;
 
-  // HalfFloatType linear HDR target with 4x WebGL2 MSAA so edges & foliage stay crisp
+  // HalfFloatType linear HDR target with 2x WebGL2 MSAA for crisp edges & high FPS
   const renderTarget = new THREE.WebGLRenderTarget(
     Math.floor(width * pixelRatio),
     Math.floor(height * pixelRatio),
     {
       type: THREE.HalfFloatType,
-      samples: 4,
+      samples: 2,
     }
   );
 
@@ -33,6 +33,18 @@ export function createPostProcessing(renderer, scene, camera) {
     0.4,
     0.85
   );
+  // Prevent NaN/Infinity HDR pixels from downsampling into flashing black squares inside Bloom mips
+  if (bloomPass.materialHighPassFilter?.fragmentShader) {
+    bloomPass.materialHighPassFilter.fragmentShader = bloomPass.materialHighPassFilter.fragmentShader.replace(
+      'vec4 texel = texture2D( tDiffuse, vUv );',
+      /* glsl */ `
+      vec4 texel = texture2D( tDiffuse, vUv );
+      if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0);
+      texel.rgb = clamp(texel.rgb, vec3(0.0), vec3(16.0));
+      `
+    );
+    bloomPass.materialHighPassFilter.needsUpdate = true;
+  }
   composer.addPass(bloomPass);
 
   // OutputPass applies renderer.toneMapping (ACESFilmic 1.05) + sRGB output encoding

@@ -58,11 +58,13 @@ async function initApp() {
     createPhysicsWorld(getTerrainHeight),
   ]);
 
-  // 5b. Load GLTF village houses & bay landmarks, 38 hiding spots, and 29 students
+  // 5b. Load GLTF village houses & bay landmarks and 29 rigged students in parallel
   updateStatus('Đang dựng làng ven vịnh & 29 học sinh...');
-  const village = await createVillageSystem(sceneCtx.scene, islandSystem);
   const hidingSpots = createHidingSpots(islandSystem.getExactMeshHeight);
-  const students = await createStudentsSystem(sceneCtx.scene, hidingSpots, islandSystem);
+  const [village, students] = await Promise.all([
+    createVillageSystem(sceneCtx.scene, islandSystem),
+    createStudentsSystem(sceneCtx.scene, hidingSpots, islandSystem),
+  ]);
 
   skySystem.applyMix(skySystem.state.currentMix, sceneCtx, oceanSystem);
 

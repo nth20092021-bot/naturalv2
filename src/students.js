@@ -237,7 +237,7 @@ function stampNormalizedHeightAndMaterials(wrapper, fallbackMaps) {
   };
 }
 
-function applyStudentHairColor(root, student, hasSeparateHairMesh) {
+function applyStudentHairColor(root, student, hasSeparateHairMesh, matPool = null) {
   const targetColor = new THREE.Color(student.hairColor);
   const isLightened = student.hairType === 'brown' || student.hairType === 'blonde';
 
@@ -247,14 +247,22 @@ function applyStudentHairColor(root, student, hasSeparateHairMesh) {
     const clonedMats = (isArray ? obj.material : [obj.material]).map((srcMat) => {
       const matName = srcMat.name || '';
       const meshIsHair = HAIR_NAME_REGEX.test(obj.name || '') || HAIR_NAME_REGEX.test(matName);
+      const poolKey = matPool
+        ? `${student.gender}:${student.hairType}:${srcMat.uuid}:${hasSeparateHairMesh && meshIsHair ? 'H' : 'B'}`
+        : null;
+      if (poolKey && matPool.has(poolKey)) {
+        return matPool.get(poolKey);
+      }
 
       if (hasSeparateHairMesh && meshIsHair) {
-        return new THREE.MeshStandardMaterial({
+        const hairMat = new THREE.MeshStandardMaterial({
           name: `${matName}_${student.hairType}`,
           color: targetColor,
           roughness: student.hairType === 'black' ? 0.58 : 0.46,
           metalness: 0.05,
         });
+        if (poolKey) matPool.set(poolKey, hairMat);
+        return hairMat;
       }
 
       const cloned = srcMat.clone();
@@ -322,6 +330,7 @@ function applyStudentHairColor(root, student, hasSeparateHairMesh) {
         cloned.customProgramCacheKey = () => 'student-baked-hair-v5';
       }
 
+      if (poolKey) matPool.set(poolKey, cloned);
       return cloned;
     });
 
@@ -329,12 +338,60 @@ function applyStudentHairColor(root, student, hasSeparateHairMesh) {
   });
 }
 
-async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLoader, fallbackMaps) {
+async function loadGenderRigAndAnimations(genderKey, fileList, fbxLoader, gltfLoader, fallbackMapsPromise) {
   const clips = {};
   const loadedFiles = [];
   let baseScene = null;
 
-  // Prefer Talking.fbx (standing upright) as the clean rest/base character mesh
+  // Fast path: load single base FBX + pre-baked compact clips.json + fallback PBR maps in parallel
+  try {
+    const [clipsRes, fallbackMaps] = await Promise.all([
+      fetch(`./models/${genderKey}/clips.json`),
+      fallbackMapsPromise,
+    ]);
+
+    if (clipsRes.ok) {
+      const clipsData = await clipsRes.json();
+      const baseFile = clipsData?.baseFile || 'Talking.fbx';
+      const baseUrl = `./models/${genderKey}/${encodeURIComponent(baseFile)}`;
+      const fbx = await fbxLoader.loadAsync(baseUrl);
+
+      let hasMesh = false;
+      fbx.traverse((c) => {
+        if (c.isMesh) hasMesh = true;
+      });
+      if (hasMesh) baseScene = fbx;
+
+      if (clipsData?.clips) {
+        for (const [role, clipJson] of Object.entries(clipsData.clips)) {
+          clips[role] = THREE.AnimationClip.parse(clipJson);
+        }
+      }
+      if (Array.isArray(clipsData?.loadedFiles)) {
+        loadedFiles.push(...clipsData.loadedFiles);
+      } else {
+        loadedFiles.push(baseFile);
+      }
+
+      if (baseScene) {
+        const wrapper = new THREE.Group();
+        wrapper.add(baseScene);
+        const normalized = stampNormalizedHeightAndMaterials(wrapper, fallbackMaps);
+        return {
+          ...normalized,
+          clips,
+          loadedFiles,
+          clipKeys: Object.keys(clips),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(`[students] Fast clips.json load fallback for ${genderKey}:`, err);
+  }
+
+  const fallbackMaps = await fallbackMapsPromise;
+
+  // Fallback: load individual FBXs from manifest
   const ordered = [...fileList].sort((a, b) => {
     const score = (name) => (/talking/i.test(name) ? 0 : /argu/i.test(name) ? 1 : 2);
     return score(a) - score(b);
@@ -405,12 +462,9 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
 
   // Load animations manifest auto-scanned from public/models/boy & girl
   let manifest = { boy: [], girl: [] };
-  try {
-    const res = await fetch('./models/animations.json');
-    if (res.ok) manifest = await res.json();
-  } catch (err) {
-    console.warn('[students] animations.json fetch fallback:', err);
-  }
+  const manifestPromise = fetch('./models/animations.json')
+    .then((res) => (res.ok ? res.json() : manifest))
+    .catch(() => manifest);
 
   async function loadFallbackMaps(urls) {
     const safeTex = async (url, isSRGB) => {
@@ -430,14 +484,13 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
     return { diff, nor, rough };
   }
 
-  const [maleMaps, femaleMaps] = await Promise.all([
-    loadFallbackMaps(FALLBACK_TEXTURE_SETS.male),
-    loadFallbackMaps(FALLBACK_TEXTURE_SETS.female),
-  ]);
+  const maleMapsPromise = loadFallbackMaps(FALLBACK_TEXTURE_SETS.male);
+  const femaleMapsPromise = loadFallbackMaps(FALLBACK_TEXTURE_SETS.female);
+  manifest = await manifestPromise;
 
   const [boyRig, girlRig] = await Promise.all([
-    loadGenderRigAndAnimations('boy', manifest.boy || [], fbxLoader, gltfLoader, maleMaps),
-    loadGenderRigAndAnimations('girl', manifest.girl || [], fbxLoader, gltfLoader, femaleMaps),
+    loadGenderRigAndAnimations('boy', manifest.boy || [], fbxLoader, gltfLoader, maleMapsPromise),
+    loadGenderRigAndAnimations('girl', manifest.girl || [], fbxLoader, gltfLoader, femaleMapsPromise),
   ]);
 
   const genderRigs = {
@@ -764,13 +817,15 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
     st.activeRole = found.key;
   }
 
+  const sharedHairMatPool = new Map();
+
   for (let idx = 0; idx < STUDENTS_DATA.length; idx++) {
     const student = STUDENTS_DATA[idx];
     const rig = genderRigs[student.gender] || genderRigs.female;
     const hideSpot = spotMap.get(student.spotId) || hidingSpots[0];
 
     const modelClone = rig.meta.hasSkeleton ? cloneSkeleton(rig.prefab) : rig.prefab.clone();
-    applyStudentHairColor(modelClone, student, rig.meta.hairMeshes.length > 0);
+    applyStudentHairColor(modelClone, student, rig.meta.hairMeshes.length > 0, sharedHairMatPool);
 
     const charRoot = new THREE.Group();
     charRoot.add(modelClone);
@@ -935,6 +990,22 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
   const spinEuler = new THREE.Euler();
   const deltaQuat = new THREE.Quaternion();
 
+  function updateStudentMixer(st, dt, cameraPos) {
+    if (!st.mixer) return;
+    const totalDt = dt + (st.mixerAccumDt || 0);
+    if (!cameraPos || (st.isSurvivor && st.celebrating) || st.charRoot.position.distanceToSquared(cameraPos) <= 1156) {
+      st.mixerAccumDt = 0;
+      st.mixer.update(totalDt);
+      return;
+    }
+    st.mixerAccumDt = totalDt;
+    st.mixerFrame = ((st.mixerFrame || 0) + 1) & 1;
+    if (st.mixerFrame === 0) {
+      st.mixer.update(st.mixerAccumDt);
+      st.mixerAccumDt = 0;
+    }
+  }
+
   function updateResortAnimations(dt, elapsedTime, cameraPos) {
     const pulse = 1.0 + Math.sin(elapsedTime * 11.5) * 0.25 + Math.cos(elapsedTime * 17.3) * 0.15;
     bbqLight.intensity = 1.1 * pulse;
@@ -953,7 +1024,7 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
 
     for (let i = 0; i < instances.length; i++) {
       const st = instances[i];
-      if (st.mixer) st.mixer.update(dt);
+      updateStudentMixer(st, dt, cameraPos);
 
       if (st.activity === 'walking') {
         const pingPong = 0.5 - 0.5 * Math.cos(elapsedTime * (st.walkSpeed * 0.18) + st.walkPhase);
@@ -982,7 +1053,7 @@ export async function createStudentsSystem(scene, hidingSpots, islandSystem) {
       const st = instances[i];
       if (st.hidden) continue; // Skip mixer & transform updates once hidden to keep FPS high
 
-      if (st.mixer) st.mixer.update(dt);
+      updateStudentMixer(st, dt, cameraPos);
       updateNameTagVisibility(st, cameraPos);
 
       // Check tsunami sweep-away for the 28 non-survivors
