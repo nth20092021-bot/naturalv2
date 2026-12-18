@@ -1537,10 +1537,10 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
       jitter,
       curveSide
     );
-    // ~50% of low beach-edge palms (h < 4.3m) get swept out to sea by the receding wave;
-    // mid-slope palms topple and remain lying flush on the ground; upper palms (> 8.0m) survive upright!
+    // ~30% of low fallen beach-edge palms (h < 4.35m) drift out onto the ocean surface without vanishing;
+    // remaining fallen palms stay visible on the island; upper palms (> 8.0m) survive upright!
     const canFall = h < 8.0;
-    const canSweep = h < 4.35 && idx % 2 === 0;
+    const canSweep = h < 4.35 && (idx * 3) % 10 < 3;
 
     palmMeta.push({
       baseMatrix: dummy.matrix.clone(),
@@ -1702,14 +1702,14 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
 
     const idx = bushMatrices.length;
     bushMatrices.push(dummy.matrix.clone());
-    // ~55% of low coastal bushes (h < 6.8m) get swept out to sea when water recedes
+    // ~30% of low coastal bushes (h < 6.8m) drift out onto the sea without disappearing
     bushMeta.push({
       baseMatrix: dummy.matrix.clone(),
       pos: dummy.position.clone(),
       baseQuat: dummy.quaternion.clone(),
       baseScale: dummy.scale.clone(),
       groundH: h,
-      canSweep: h < 6.8 && (idx * 5) % 9 < 5,
+      canSweep: h < 6.8 && (idx * 3) % 10 < 3,
       hit: false,
       swept: false,
       driftX: 0,
@@ -1762,13 +1762,13 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
 
     const idx = rockMatrices.length;
     rockMatrices.push(dummy.matrix.clone());
-    // ~50% of small/medium beach rocks (h < 3.5m, size < 1.25) roll out to sea with the undertow
+    // ~30% of small/medium beach rocks (h < 3.5m, size < 1.28) shift seaward without disappearing
     rockMeta.push({
       baseMatrix: dummy.matrix.clone(),
       pos: dummy.position.clone(),
       baseQuat: dummy.quaternion.clone(),
       baseScale: dummy.scale.clone(),
-      canSweep: h < 3.5 && Math.max(sx, sz) < 1.28 && idx % 2 === 0,
+      canSweep: h < 3.5 && Math.max(sx, sz) < 1.28 && (idx * 3) % 10 < 3,
       hit: false,
       swept: false,
       driftX: 0,
@@ -1880,7 +1880,11 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
       }
 
       if (m.swept) {
-        const pull = Math.max(recede * 0.85, 3.6) * (m.sweepSpeed / 6.5);
+        const driftDist = Math.hypot(m.driftX, m.driftZ);
+        const maxDrift = 28 + (i % 5) * 9;
+        const brake = Math.max(0.0, 1.0 - driftDist / maxDrift);
+        const basePull = recede > 0.1 ? Math.max(recede * 0.85, 3.6) : 1.5;
+        const pull = basePull * (m.sweepSpeed / 6.5) * brake;
         m.driftX -= dir.x * pull * dt;
         m.driftZ -= dir.y * pull * dt;
 
@@ -1888,18 +1892,13 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
         const wz = m.fallenPos.z + m.driftZ;
         const gY = getExactMeshHeight(wx, wz);
         const wY = Math.max(0.0, tsunami.surfaceHeight(wx, wz));
-        const bob = Math.sin(elapsedTime * 3.1 + i * 1.9) * 0.16;
+        const bob = Math.sin(elapsedTime * 2.8 + i * 1.9) * 0.16;
 
-        workPos.set(wx, Math.max(gY + 0.28, wY + 0.12 + bob), wz);
-        // Gentle floating yaw spin on the water
-        swayQuat.setFromAxisAngle(upVec, Math.sin(elapsedTime * 0.9 + i) * 0.35);
+        workPos.set(wx, Math.max(gY + 0.28, wY + 0.14 + bob), wz);
+        // Gentle floating yaw spin on the ocean waves (retained visibly at full scale)
+        swayQuat.setFromAxisAngle(upVec, Math.sin(elapsedTime * 0.7 + i) * 0.28);
         workQuat.multiplyQuaternions(swayQuat, m.fallenQuat);
-
-        // Shrink & disappear smoothly once drifting out over water
-        if (gY < 0.8 || Math.hypot(m.driftX, m.driftZ) > 7.5) {
-          m.fadeScale = Math.max(0, m.fadeScale - dt * 0.34);
-        }
-        workScale.copy(m.baseScale).multiplyScalar(m.fadeScale);
+        workScale.copy(m.baseScale);
       } else {
         const p = THREE.MathUtils.clamp(m.fallProgress, 0, 1);
         workPos.lerpVectors(m.pos, m.fallenPos, p);
@@ -1935,7 +1934,11 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
 
       if (b.canSweep && (recede > 0.3 || b.swept)) {
         b.swept = true;
-        const pull = Math.max(recede * 0.95, 4.2) * (b.sweepSpeed / 7.5);
+        const driftDist = Math.hypot(b.driftX, b.driftZ);
+        const maxDrift = 22 + (i % 5) * 8;
+        const brake = Math.max(0.0, 1.0 - driftDist / maxDrift);
+        const basePull = recede > 0.1 ? Math.max(recede * 0.95, 4.2) : 1.5;
+        const pull = basePull * (b.sweepSpeed / 7.5) * brake;
         b.driftX -= dir.x * pull * dt;
         b.driftZ -= dir.y * pull * dt;
 
@@ -1943,14 +1946,13 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
         const wz = b.pos.z + b.driftZ;
         const gY = getExactMeshHeight(wx, wz);
         const wY = Math.max(0.0, tsunami.surfaceHeight(wx, wz));
-        const bob = Math.sin(elapsedTime * 3.8 + i) * 0.12;
+        const bob = Math.sin(elapsedTime * 3.4 + i) * 0.12;
 
-        workPos.set(wx, Math.max(gY + 0.08, wY + 0.05 + bob), wz);
-        swayQuat.setFromAxisAngle(upVec, elapsedTime * 0.7 + i);
+        workPos.set(wx, Math.max(gY + 0.08, wY + 0.06 + bob), wz);
+        swayQuat.setFromAxisAngle(upVec, elapsedTime * 0.35 * brake + i);
         workQuat.multiplyQuaternions(swayQuat, b.baseQuat);
 
-        b.fadeScale = Math.max(0, b.fadeScale - dt * 0.36);
-        workScale.copy(b.baseScale).multiplyScalar(b.fadeScale);
+        workScale.copy(b.baseScale);
         workMat.compose(workPos, workQuat, workScale);
         bushInstanced.setMatrixAt(i, workMat);
         bushDirty = true;
@@ -1976,7 +1978,11 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
       if (!r.hit || (recede <= 0.35 && !r.swept)) continue;
 
       r.swept = true;
-      const pull = Math.max(recede * 0.65, 2.8) * (r.sweepSpeed / 4.8);
+      const driftDist = Math.hypot(r.driftX, r.driftZ);
+      const maxDrift = 8 + (i % 4) * 3;
+      const brake = Math.max(0.0, 1.0 - driftDist / maxDrift);
+      const basePull = recede > 0.1 ? Math.max(recede * 0.65, 2.8) : 0.8;
+      const pull = basePull * (r.sweepSpeed / 4.8) * brake;
       r.driftX -= dir.x * pull * dt;
       r.driftZ -= dir.y * pull * dt;
 
@@ -1985,11 +1991,10 @@ export async function createIslandSystem(scene, renderer, onProgress, extraClear
       const gY = getExactMeshHeight(wx, wz);
 
       workPos.set(wx, gY + 0.06, wz);
-      swayQuat.setFromAxisAngle(swayAxis, -Math.hypot(r.driftX, r.driftZ) * 0.85);
+      swayQuat.setFromAxisAngle(swayAxis, -driftDist * 0.85);
       workQuat.multiplyQuaternions(swayQuat, r.baseQuat);
 
-      r.fadeScale = Math.max(0, r.fadeScale - dt * 0.32);
-      workScale.copy(r.baseScale).multiplyScalar(r.fadeScale);
+      workScale.copy(r.baseScale);
       workMat.compose(workPos, workQuat, workScale);
       rockInstanced.setMatrixAt(i, workMat);
       rockDirty = true;

@@ -329,7 +329,9 @@ export async function createVillageSystem(scene, islandSystem) {
     }
   }
 
-  function registerDestructible(group, { groundY, massFactor = 1.0, canSweep = true, isBoat = false }) {
+  function registerDestructible(group, { groundY, massFactor = 1.0, isBoat = false }) {
+    // Only ~30% of collapsed village/beach pieces drift seaward; ~70% settle visibly on land
+    const canSweep = (destructibles.length * 3) % 10 < 3;
     destructibles.push({
       group,
       initPos: group.position.clone(),
@@ -989,9 +991,14 @@ export async function createVillageSystem(scene, islandSystem) {
 
       if (d.canSweep && (recede > 0.35 || d.swept) && d.age > 0.9) {
         d.swept = true;
-        const pull = Math.max(recede * 0.88, 4.4);
+        const driftDist = p.distanceTo(d.initPos);
+        const maxDrift = 26 + (i % 6) * 8;
+        const brake = Math.max(0.0, 1.0 - driftDist / maxDrift);
+        const basePull = recede > 0.1 ? Math.max(recede * 0.88, 4.4) : 1.6;
+        const pull = basePull * brake;
         d.vel.x = THREE.MathUtils.lerp(d.vel.x, -tsunami.dir.x * pull, Math.min(1, dt * 2.8));
         d.vel.z = THREE.MathUtils.lerp(d.vel.z, -tsunami.dir.y * pull, Math.min(1, dt * 2.8));
+        d.vel.y -= 12.0 * dt;
       } else {
         d.vel.y -= 14.5 * dt;
         const drag = Math.exp(-dt * 1.25);
@@ -1003,7 +1010,7 @@ export async function createVillageSystem(scene, islandSystem) {
       p.y += d.vel.y * dt;
       p.z += d.vel.z * dt;
 
-      const floorY = d.swept ? Math.max(gY + 0.12, wY + 0.08 + Math.sin(elapsedTime * 3.4 + i) * 0.14) : gY + 0.12;
+      const floorY = d.swept ? Math.max(gY + 0.12, wY + 0.08 + Math.sin(elapsedTime * 3.0 + i) * 0.14) : gY + 0.12;
       if (p.y < floorY) {
         p.y = floorY;
         if (!d.swept && d.vel.y < -0.5) {
@@ -1020,16 +1027,6 @@ export async function createVillageSystem(scene, islandSystem) {
       deltaQuat.setFromEuler(spinEuler);
       d.group.quaternion.premultiply(deltaQuat);
       d.angVel.multiplyScalar(Math.exp(-dt * (d.swept ? 1.8 : 0.7)));
-
-      // Fade scale -> 0 once swept out toward the bay water or resting debris over 3.5s
-      if ((d.swept && (gY < 1.1 || d.age > 3.2)) || (!d.swept && d.age > 4.2 && d.massFactor < 0.8)) {
-        d.fadeScale = Math.max(0, d.fadeScale - dt * 0.42);
-        d.group.scale.copy(d.initScale).multiplyScalar(Math.max(0.001, d.fadeScale));
-        if (d.fadeScale <= 0.002) {
-          d.group.visible = false;
-          d.hidden = true;
-        }
-      }
     }
   }
 

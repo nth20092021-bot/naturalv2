@@ -28,9 +28,9 @@ const GLB_FALLBACK_PATHS = {
   male: './models/student_male/scene.gltf',
 };
 
-// Four unobstructed onshore close-up showcase camera viewpoints for the 3-second idle loop
+// Eight unobstructed showcase camera viewpoints rotating every 3.0s across beach, villages, islets & hilltop vista
 export function getShowcaseShots() {
-  const shotAt = (camU, camV, camY, lookU, lookV, lookY, orbitRadius = 1.4) => {
+  const shotAt = (camU, camV, camY, lookU, lookV, lookY, orbitRadius = 1.6) => {
     const c = bayToWorld(camU, camV);
     const l = bayToWorld(lookU, lookV);
     return {
@@ -43,8 +43,12 @@ export function getShowcaseShots() {
   return [
     shotAt(1.8, 19.8, 3.1, 2.0, 12.2, 1.45, 1.6),
     shotAt(-12.2, 22.8, 4.1, -11.8, 14.8, 1.45, 1.7),
-    shotAt(-24.8, 8.8, 4.2, -26.5, -0.5, 1.85, 1.5),
     shotAt(14.5, 23.2, 3.6, 15.6, 14.2, 1.65, 1.6),
+    shotAt(-24.8, 8.8, 4.2, -26.5, -0.5, 1.85, 1.5),
+    shotAt(34.0, 12.5, 6.2, 25.5, -0.3, 2.2, 2.0),
+    shotAt(-26.0, 54.0, 7.5, -4.0, 14.0, 3.5, 2.4),
+    shotAt(-22.0, -34.0, 24.5, 4.0, -18.0, 14.0, 2.8),
+    shotAt(28.0, 92.0, 34.0, 0.0, 8.0, 5.5, 4.5),
   ];
 }
 

@@ -179,14 +179,8 @@ export function createStructuresSystem(scene, physics, getTerrainHeight, callbac
       density,
       threshold,
       isSmallDebris,
-      // Barrels, fences, wall planks, railings & half of light debris float out to sea with the receding undertow
-      sweepToSea:
-        isSmallDebris &&
-        (role === 'barrel' ||
-          role === 'fence' ||
-          role === 'wall' ||
-          role === 'railing' ||
-          parts.length % 2 === 0),
+      // ~30% of Watchtower & Lodge debris pieces drift out to sea while ~70% remain on the island as ruins
+      sweepToSea: (parts.length * 3) % 10 < 3,
       mesh,
       initPos,
       initQuat,
@@ -709,12 +703,16 @@ export function createStructuresSystem(scene, physics, getTerrainHeight, callbac
           const mass = Math.max(20, p.body.mass());
           const vel = p.body.linvel();
 
-          // Buoyant lift + seaward undertow pull during receding phase so barrels/walls wash out to sea
-          const buoyAcc = p.sweepToSea && recede > 0.5 ? 12.6 : p.isSmallDebris ? 11.2 : 5.8;
-          const ay = buoyAcc * subFrac - vel.y * 2.1 * subFrac;
-          const dragRate = (p.sweepToSea && recede > 0.5 ? 3.8 : p.isSmallDebris ? 3.2 : 0.55) * subFrac;
-          const ax = (flowVec.x - vel.x) * dragRate;
-          const az = (flowVec.z - vel.z) * dragRate;
+          // Buoyant lift + seaward undertow pull for the ~30% drifting parts; damp smoothly once offshore
+          const radialDist = Math.hypot(t.x, t.z);
+          const offshoreBrake = radialDist > 92 ? Math.max(0.05, 1.0 - (radialDist - 92) / 36) : 1.0;
+          const buoyAcc = p.sweepToSea && recede > 0.5 ? 12.6 : p.sweepToSea ? 10.6 : 5.8;
+          const ay = buoyAcc * subFrac - vel.y * 2.4 * subFrac;
+          const dragRate = (p.sweepToSea && recede > 0.5 ? 3.8 : p.isSmallDebris ? 3.2 : 0.85) * subFrac;
+          const targetFlowX = flowVec.x * offshoreBrake;
+          const targetFlowZ = flowVec.z * offshoreBrake;
+          const ax = (targetFlowX - vel.x) * dragRate;
+          const az = (targetFlowZ - vel.z) * dragRate;
 
           p.body.applyImpulse(
             {
@@ -730,7 +728,7 @@ export function createStructuresSystem(scene, physics, getTerrainHeight, callbac
   }
 
   /**
-   * Syncs Three.js meshes from Rapier rigid bodies and fades out small grounded debris after 4s.
+   * Syncs Three.js meshes from Rapier rigid bodies and keeps ~70% ruins on land + ~30% floating offshore.
    */
   function syncVisuals(dt, tsunami) {
     for (let i = 0; i < parts.length; i++) {
@@ -744,49 +742,19 @@ export function createStructuresSystem(scene, physics, getTerrainHeight, callbac
 
       p.brokenAge += dt;
 
-      // Remove anything washed far out to deep sea
-      if (tr.y < -14 || Math.abs(tr.x) > 175 || Math.abs(tr.z) > 175) {
+      // Safety clamp only if a physics body somehow leaves extreme world bounds
+      if (tr.y < -25 || Math.abs(tr.x) > 220 || Math.abs(tr.z) > 220) {
         removeDebrisPart(p);
         continue;
       }
 
-      if (p.isSmallDebris) {
+      // Floating ~30% debris pieces bob visibly on ocean waves without shrinking/vanishing
+      if (p.sweepToSea && p.brokenAge > 1.8) {
         const groundY = getTerrainHeight(tr.x, tr.z);
-        const vel = p.body.linvel();
-        const speed = Math.hypot(vel.x, vel.y, vel.z);
-        const recede = tsunami ? tsunami.state.recedeFlow || 0 : 0;
-
-        // Floating debris swept out over open water bobs on waves, shrinks & disappears naturally
-        if (p.sweepToSea && (groundY < 0.9 || recede > 0.5) && p.brokenAge > 2.2) {
-          if (groundY < 0.4) {
-            const bob = Math.sin(p.brokenAge * 3.6 + p.id) * 0.14;
-            p.mesh.position.y = Math.max(p.mesh.position.y, bob + 0.08);
-          }
-          p.seaSweepTimer += dt * (groundY < 0.6 ? 1.35 : 0.75);
-          if (p.seaSweepTimer > 1.6) {
-            const shrinkT = Math.min(1.0, (p.seaSweepTimer - 1.6) / 1.8);
-            p.mesh.scale.setScalar(Math.max(0.001, 1.0 - shrinkT));
-            if (shrinkT >= 1.0) {
-              removeDebrisPart(p);
-              continue;
-            }
-          }
-        }
-
-        const waterY = tsunami ? tsunami.surfaceHeight(tr.x, tr.z) : 0;
-        const onGround = tr.y <= groundY + p.halfH + 0.55 && (speed < 2.2 || tr.y >= waterY - 0.3);
-
-        if (onGround || p.brokenAge > 6.5) {
-          p.groundedTimer += dt;
-        }
-
-        if (p.groundedTimer >= 4.0) {
-          const shrinkT = Math.min(1.0, (p.groundedTimer - 4.0) / 0.65);
-          const s = Math.max(0.001, 1.0 - shrinkT);
-          p.mesh.scale.setScalar(Math.min(p.mesh.scale.x, s));
-          if (shrinkT >= 1.0) {
-            removeDebrisPart(p);
-          }
+        if (groundY < 0.65) {
+          const waterY = tsunami ? tsunami.surfaceHeight(tr.x, tr.z) : 0;
+          const bob = Math.sin(p.brokenAge * 3.2 + p.id) * 0.14;
+          p.mesh.position.y = Math.max(p.mesh.position.y, waterY + 0.06 + bob);
         }
       }
     }

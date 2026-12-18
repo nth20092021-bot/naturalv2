@@ -19,6 +19,38 @@ async function initApp() {
   const container = document.getElementById('app');
   const loadingOverlay = document.getElementById('loading-overlay');
   const loadingStatus = document.getElementById('loading-status');
+  const loadingPercent = document.getElementById('loading-percent');
+  const loadingBarFill = document.getElementById('loading-bar-fill');
+
+  let currentPct = 0;
+  let stageMin = 0;
+  let stageMax = 12;
+
+  const setLoadingProgress = (pct, msg) => {
+    currentPct = Math.max(currentPct, Math.min(100, Math.round(pct)));
+    if (loadingBarFill) loadingBarFill.style.width = `${currentPct}%`;
+    if (loadingPercent) loadingPercent.textContent = `${currentPct}%`;
+    if (msg && loadingStatus) loadingStatus.textContent = msg;
+  };
+
+  const setStageRange = (min, max, msg) => {
+    stageMin = min;
+    stageMax = max;
+    setLoadingProgress(min, msg);
+  };
+
+  const updateStatus = (msg) => {
+    if (loadingStatus && msg) loadingStatus.textContent = msg;
+  };
+
+  THREE.DefaultLoadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
+    if (itemsTotal > 0) {
+      const ratio = Math.min(1, itemsLoaded / itemsTotal);
+      setLoadingProgress(stageMin + (stageMax - stageMin) * ratio);
+    }
+  };
+
+  setStageRange(0, 12, 'Đang khởi tạo đồ họa 3D...');
 
   const btnStart = document.getElementById('btn-start');
   const btnReplay = document.getElementById('btn-replay');
@@ -29,10 +61,6 @@ async function initApp() {
   const endBar = document.getElementById('end-bar');
   const topRightControls = document.getElementById('top-right-controls');
   const statusBanner = document.getElementById('status-banner');
-
-  const updateStatus = (msg) => {
-    if (loadingStatus) loadingStatus.textContent = msg;
-  };
 
   // 1. Core renderer, camera, lights, shadows, fog & OrbitControls
   const sceneCtx = createSceneContext(container);
@@ -49,23 +77,39 @@ async function initApp() {
   const tsunami = createTsunamiSystem(oceanSystem);
 
   skySystem.setWeather('Sunny', true, sceneCtx, oceanSystem);
+  setStageRange(12, 50, 'Đang tải địa hình, bầu trời & vật lý...');
 
   // 5. Load HDRI, PBR Island + InstancedMesh vegetation, and Rapier WASM physics in parallel
-  updateStatus('Đang khởi tạo thế giới 3D & vật lý...');
   const [, islandSystem, physics] = await Promise.all([
-    loadEnvironmentHDRI(sceneCtx.renderer, sceneCtx.scene),
-    createIslandSystem(sceneCtx.scene, sceneCtx.renderer, updateStatus, VILLAGE_CLEARANCES),
-    createPhysicsWorld(getTerrainHeight),
+    loadEnvironmentHDRI(sceneCtx.renderer, sceneCtx.scene).then((r) => {
+      setLoadingProgress(Math.max(currentPct, 24));
+      return r;
+    }),
+    createIslandSystem(sceneCtx.scene, sceneCtx.renderer, updateStatus, VILLAGE_CLEARANCES).then((r) => {
+      setLoadingProgress(Math.max(currentPct, 38));
+      return r;
+    }),
+    createPhysicsWorld(getTerrainHeight).then((r) => {
+      setLoadingProgress(Math.max(currentPct, 48));
+      return r;
+    }),
   ]);
 
   // 5b. Load GLTF village houses & bay landmarks and 29 rigged students in parallel
-  updateStatus('Đang dựng làng ven vịnh & 29 học sinh...');
+  setStageRange(50, 94, 'Đang tải công trình & 29 học sinh...');
   const hidingSpots = createHidingSpots(islandSystem.getExactMeshHeight);
   const [village, students] = await Promise.all([
-    createVillageSystem(sceneCtx.scene, islandSystem),
-    createStudentsSystem(sceneCtx.scene, hidingSpots, islandSystem),
+    createVillageSystem(sceneCtx.scene, islandSystem).then((r) => {
+      setLoadingProgress(Math.max(currentPct, 72));
+      return r;
+    }),
+    createStudentsSystem(sceneCtx.scene, hidingSpots, islandSystem).then((r) => {
+      setLoadingProgress(Math.max(currentPct, 92));
+      return r;
+    }),
   ]);
 
+  setStageRange(94, 99, 'Đang hoàn tất hiệu ứng & âm thanh...');
   skySystem.applyMix(skySystem.state.currentMix, sceneCtx, oceanSystem);
 
   // 6. Sea-spray mist particle system, 2D lens droplet overlay & scripted Web Audio
@@ -243,6 +287,9 @@ async function initApp() {
     advanceSimulationSeconds,
     ready: true,
   };
+
+  setLoadingProgress(100, 'Sẵn sàng');
+  await new Promise((resolve) => setTimeout(resolve, 180));
 
   if (loadingOverlay) {
     loadingOverlay.classList.add('hidden');

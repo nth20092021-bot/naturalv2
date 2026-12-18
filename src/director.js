@@ -15,8 +15,8 @@ const smooth01 = (t) => {
 };
 
 /**
- * 4-Phase Cinematic Auto-Camera & Tsunami Disaster Director (0 - 24s)
- * Idle Showcase: ~3.2s rotating close-up viewpoints across the 6 resort student clusters.
+ * 4-Phase Cinematic Auto-Camera & Tsunami Disaster Director (0 - 29s)
+ * Idle Showcase: 3.0s rotating viewpoints across 8 beach, village, islet & hilltop perspectives.
  * Mode states: 'idle' | 'playing' | 'ended' | 'free'
  */
 export function createDirector({
@@ -33,9 +33,9 @@ export function createDirector({
   audio,
   uiCallbacks,
 }) {
-  const TOTAL_DURATION = 24.0;
-  const SHOT_HOLD_SECONDS = 3.2;
-  const SHOT_TRANSITION_SECONDS = 0.6;
+  const TOTAL_DURATION = 29.0;
+  const SHOT_HOLD_SECONDS = 3.0;
+  const SHOT_TRANSITION_SECONDS = 0.55;
   const showcaseShots = getShowcaseShots();
 
   // Dynamic Phase 1 curve starting from the active close-up showcase shot -> wide panoramic island pull-out -> SE drawback gaze
@@ -84,16 +84,18 @@ export function createDirector({
     bayVec(2, -3, 10.5),
   ]);
 
-  // Phase 4 (18-24s): Sweeps smoothly back over the SE bay surveying aftermath, wet beach & surviving hilltop landmarks
+  // Phase 4 (18-29s): High sweeping panoramic overview of entire aftermath map (land ruins + offshore drifting debris), then survivor close-up
   const p4PosCurve = new THREE.CatmullRomCurve3([
-    bayVec(8, -28, 29.0),
-    bayVec(38, 36, 36.0),
-    bayVec(12, 108, 41.0),
+    bayVec(15, -26, 29.5),
+    bayVec(58, 48, 52.0),
+    bayVec(4, 128, 62.0),
+    bayVec(-52, 84, 52.0),
   ]);
   const p4LookCurve = new THREE.CatmullRomCurve3([
-    bayVec(0, 5, 9.5),
-    bayVec(0, 8, 7.5),
-    bayVec(0, 10, 6.0),
+    bayVec(0, 6, 8.0),
+    bayVec(0, 14, 4.5),
+    bayVec(0, 20, 2.5),
+    bayVec(0, 14, 3.5),
   ]);
 
   const state = {
@@ -253,7 +255,7 @@ export function createDirector({
     if (t < 4.2) {
       targetWeatherMix = smooth01(t / 4.0);
     } else if (t > 18.0) {
-      targetWeatherMix = THREE.MathUtils.lerp(1.0, 0.28, smooth01((t - 18.0) / 6.0));
+      targetWeatherMix = THREE.MathUtils.lerp(1.0, 0.28, smooth01((t - 18.0) / 6.5));
     }
     skySystem.state.currentMix = targetWeatherMix;
     skySystem.state.targetMix = targetWeatherMix;
@@ -320,8 +322,8 @@ export function createDirector({
         dt
       );
     } else {
-      // Phase 4: Surge exits & strong receding undertow sweeps 40-60% of light coastal debris out to sea
-      const p = clamp01((t - 18.0) / 6.0);
+      // Phase 4: Surge exits & receding undertow sweeps ~30% of loose trees & building debris visibly offshore
+      const p = clamp01((t - 18.0) / 6.5);
       const drain = smooth01(p);
       tsunami.set(
         {
@@ -344,7 +346,7 @@ export function createDirector({
         ? 0.0
         : t < 17.5
           ? smooth01((t - 12.0) / 5.5)
-          : THREE.MathUtils.lerp(1.0, 0.88, smooth01((t - 17.5) / 6.5));
+          : THREE.MathUtils.lerp(1.0, 0.88, smooth01((t - 17.5) / 11.5));
     islandSystem.setPostWaveWetness(wetAmount);
 
     tsunami.applyUniforms();
@@ -376,12 +378,12 @@ export function createDirector({
       const impactEnv = Math.exp(-Math.pow((t - 12.3) / 1.8, 2.0));
       baseShake = 0.16 + 0.52 * impactEnv;
     } else {
-      const p = easeInOutCubic(clamp01((t - 18.0) / 6.0));
+      const p = easeInOutCubic(clamp01((t - 18.0) / 6.5));
       p4PosCurve.getPoint(p, desiredPos);
       p4LookCurve.getPoint(p, desiredLook);
 
-      // Blend final 3.8s cleanly into celebrating survivor close-up, fading surrounding walls gently
-      if (t >= 20.0 && students?.getSurvivor) {
+      // Blend final 4.5s cleanly into celebrating survivor close-up after full-map aftermath sweep
+      if (t >= 24.5 && students?.getSurvivor) {
         students.triggerSurvivorCelebration();
         const surv = students.getSurvivor();
         const rawCamX = surv.position.x + 0.6 * 4.5;
@@ -393,7 +395,7 @@ export function createDirector({
           rawCamZ
         );
         const survLook = new THREE.Vector3(surv.position.x, surv.position.y + 1.15, surv.position.z);
-        const survBlend = easeInOutCubic(clamp01((t - 20.0) / 3.2));
+        const survBlend = easeInOutCubic(clamp01((t - 24.5) / 3.4));
         village?.setSurvivorFocus(surv.position, survBlend);
         desiredPos.lerp(survCamPos, survBlend);
         desiredLook.lerp(survLook, survBlend);
@@ -449,11 +451,11 @@ export function createDirector({
       uiCallbacks.onBanner('');
     }
 
-    // Banner 2: "Thảm họa đã qua" (fades in at 18.5s, fades out at 23.3s)
-    if (t >= 18.5 && t < 23.3 && !state.bannerShownPassed) {
+    // Banner 2: "Thảm họa đã qua" (fades in at 18.5s during full-map aftermath sweep, fades out at 24.2s)
+    if (t >= 18.5 && t < 24.2 && !state.bannerShownPassed) {
       state.bannerShownPassed = true;
       uiCallbacks.onBanner('Thảm họa đã qua');
-    } else if (t >= 23.3 && state.bannerShownPassed) {
+    } else if (t >= 24.2 && state.bannerShownPassed) {
       state.bannerShownPassed = false;
       uiCallbacks.onBanner('');
     }
