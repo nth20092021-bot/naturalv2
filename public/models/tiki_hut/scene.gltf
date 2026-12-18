@@ -1,0 +1,383 @@
+{
+  "accessors": [
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 11716,
+      "max": [
+        -338.3932800292969,
+        935.5186767578125,
+        319.2798767089844
+      ],
+      "min": [
+        -1225.121826171875,
+        40.700382232666016,
+        -642.2174682617188
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 140592,
+      "componentType": 5126,
+      "count": 11716,
+      "max": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 11716,
+      "max": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 11716,
+      "max": [
+        3.2350072860717773,
+        1.0345579385757446
+      ],
+      "min": [
+        -2.2360987663269043,
+        -0.00029205065220594406
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "componentType": 5125,
+      "count": 19080,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "extras": {
+      "author": "Cyrilbz (https://sketchfab.com/Cyrilbz)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/the-tiki-hut-cb-tp1-fa21afd3a99d448cb23fa527a784769c",
+      "title": "The_Tiki_hut (CB-TP1)"
+    },
+    "generator": "Sketchfab-12.59.0",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 76320,
+      "name": "floatBufferViews",
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 93728,
+      "byteOffset": 76320,
+      "byteStride": 8,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 281184,
+      "byteOffset": 170048,
+      "byteStride": 12,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 187456,
+      "byteOffset": 451232,
+      "byteStride": 16,
+      "name": "floatBufferViews",
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 638688,
+      "uri": "scene.bin"
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/lambert1_baseColor.png"
+    },
+    {
+      "uri": "textures/lambert1_metallicRoughness.png"
+    },
+    {
+      "uri": "textures/lambert1_normal.png"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "lambert1",
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1,
+        "strength": 0.9353763703377016
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.6386021767893145,
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "polySurface2971_lambert1_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TANGENT": 2,
+            "TEXCOORD_0": 3
+          },
+          "indices": 4,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "children": [
+        1
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.220446049250313e-16,
+        -1.0,
+        0.0,
+        0.0,
+        1.0,
+        2.220446049250313e-16,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Sketchfab_model"
+    },
+    {
+      "children": [
+        2
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "bbb87696dcbb4fadb7705f49c011e586.fbx"
+    },
+    {
+      "children": [
+        3,
+        5,
+        7,
+        9,
+        11
+      ],
+      "name": "RootNode"
+    },
+    {
+      "children": [
+        4
+      ],
+      "matrix": [
+        0.9916548123791848,
+        -0.12080133108624788,
+        -0.04503078383722032,
+        0.0,
+        0.1206769745339775,
+        0.9926767038707973,
+        -0.005479909628363106,
+        0.0,
+        0.04536299044958885,
+        2.211772431870429e-17,
+        0.9989705696853489,
+        0.0,
+        -3300.509033203125,
+        512.2900390625,
+        -349.3237609863281,
+        1.0
+      ],
+      "name": "persp1"
+    },
+    {
+      "name": "Object_4"
+    },
+    {
+      "children": [
+        6
+      ],
+      "matrix": [
+        0.5930161777866528,
+        -0.7038703797632213,
+        -0.39102212389491176,
+        0.0,
+        0.5876246824549887,
+        0.7103284370570974,
+        -0.3874670877348102,
+        0.0,
+        0.5504807403106695,
+        8.326672684688674e-17,
+        0.834847863114602,
+        0.0,
+        -1573.39501953125,
+        1129.652587890625,
+        1122.23095703125,
+        1.0
+      ],
+      "name": "persp2"
+    },
+    {
+      "name": "Object_6"
+    },
+    {
+      "children": [
+        8
+      ],
+      "matrix": [
+        0.8323086712969754,
+        -0.402560614077989,
+        -0.38106066141365974,
+        0.0,
+        0.36602264639951193,
+        0.9153933318487482,
+        -0.1675782513619993,
+        0.0,
+        0.41628079226233977,
+        8.326672684688674e-17,
+        0.909236109046181,
+        0.0,
+        -2492.05029296875,
+        1001.084716796875,
+        570.7002563476563,
+        1.0
+      ],
+      "name": "persp3"
+    },
+    {
+      "name": "Object_8"
+    },
+    {
+      "children": [
+        10
+      ],
+      "matrix": [
+        -0.12245574111771518,
+        -0.4311151740879989,
+        -0.8939487111341374,
+        0.0,
+        -0.0585090426398896,
+        0.9022969060520347,
+        -0.4271264277216866,
+        0.0,
+        0.9907478404703564,
+        2.220446049250313e-16,
+        -0.13571557244224164,
+        0.0,
+        -348.8475341796875,
+        1564.03173828125,
+        2811.490234375,
+        1.0
+      ],
+      "name": "persp4"
+    },
+    {
+      "name": "Object_10"
+    },
+    {
+      "children": [
+        12
+      ],
+      "name": "polySurface2971"
+    },
+    {
+      "mesh": 0,
+      "name": "polySurface2971_lambert1_0"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    }
+  ]
+}

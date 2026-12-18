@@ -1,7 +1,7 @@
 node_modules/
 dist/
-models/
-hdri/
-textures/
+/models/
+/hdri/
+/textures/
 .playwright-mcp/
 *.zip

@@ -1,0 +1,11 @@
+Model Information:
+* title:	The_Tiki_hut (CB-TP1)
+* source:	https://sketchfab.com/3d-models/the-tiki-hut-cb-tp1-fa21afd3a99d448cb23fa527a784769c
+* author:	Cyrilbz (https://sketchfab.com/Cyrilbz)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "The_Tiki_hut (CB-TP1)" (https://sketchfab.com/3d-models/the-tiki-hut-cb-tp1-fa21afd3a99d448cb23fa527a784769c) by Cyrilbz (https://sketchfab.com/Cyrilbz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
