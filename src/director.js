@@ -64,30 +64,44 @@ export function createDirector({
     ]);
   }
 
-  // Phase 2 (4-11s): Sweeps across oblique 3/4 surf-barrel vantage as tsunami smashes front islets, then climbs onto east flank
-  const p2PosCurve = new THREE.CatmullRomCurve3([
+  // Phase 2a (4.0-9.2s): Slow glide left along west flank watching giant curling tsunami approach
+  const p2LeftPosCurve = new THREE.CatmullRomCurve3([
     bayVec(-14, 34, 5.2),
-    bayVec(26, 22, 16.5),
-    bayVec(36, 4, 22.0),
-    bayVec(26, -18, 29.0),
+    bayVec(-42, 28, 15.5),
+    bayVec(-62, 12, 21.5),
+    bayVec(-66, -4, 24.5),
   ]);
 
-  // Phase 3 (11-18s): Wide hero angle across repositioned Coastal Lodge, foothill villages & upper Watchtower collapse
-  const p3PosCurve = new THREE.CatmullRomCurve3([
-    bayVec(26, -18, 29.0),
-    bayVec(22, -23, 29.0),
-    bayVec(15, -26, 29.5),
+  // Phase 2b (9.2-13.6s): Hard cinematic cut to right flank framing wave smashing bay, Lodge & Watchtower
+  const p2RightPosCurve = new THREE.CatmullRomCurve3([
+    bayVec(62, 22, 21.5),
+    bayVec(58, 2, 25.0),
+    bayVec(46, -22, 28.0),
   ]);
-  const p3LookCurve = new THREE.CatmullRomCurve3([
-    bayVec(5, 11, 8.0),
-    bayVec(4, 2, 10.0),
-    bayVec(2, -3, 10.5),
+  const p2RightLookCurve = new THREE.CatmullRomCurve3([
+    bayVec(-2, 14, 8.5),
+    bayVec(2, 4, 9.5),
+    bayVec(0, -2, 10.5),
+  ]);
+
+  // Phase 3 (13.6-18.0s): Slow glide around back of island over windmills, hilltop & ruins
+  const p3BackPosCurve = new THREE.CatmullRomCurve3([
+    bayVec(46, -22, 28.0),
+    bayVec(24, -54, 31.5),
+    bayVec(-4, -68, 34.0),
+    bayVec(-18, -58, 32.5),
+  ]);
+  const p3BackLookCurve = new THREE.CatmullRomCurve3([
+    bayVec(0, -2, 10.5),
+    bayVec(0, -6, 11.0),
+    bayVec(0, 4, 9.0),
+    bayVec(0, 10, 7.5),
   ]);
 
   // Phase 4 (18-29s): High sweeping panoramic overview of entire aftermath map (land ruins + offshore drifting debris), then survivor close-up
   const p4PosCurve = new THREE.CatmullRomCurve3([
-    bayVec(15, -26, 29.5),
-    bayVec(58, 48, 52.0),
+    bayVec(-18, -58, 32.5),
+    bayVec(44, 38, 52.0),
     bayVec(4, 128, 62.0),
     bayVec(-52, 84, 52.0),
   ]);
@@ -109,6 +123,7 @@ export function createDirector({
     timeScale: 1.0,
     bannerShownWarning: false,
     bannerShownPassed: false,
+    cutToRightDone: false,
   };
 
   const desiredPos = new THREE.Vector3();
@@ -198,6 +213,7 @@ export function createDirector({
     state.timeScale = 1.0;
     state.bannerShownWarning = false;
     state.bannerShownPassed = false;
+    state.cutToRightDone = false;
     sceneCtx.controls.enabled = false;
 
     students?.triggerEvacuation();
@@ -212,6 +228,7 @@ export function createDirector({
     state.idleClock = 0;
     state.timeline = 0;
     state.impactShake = 0;
+    state.cutToRightDone = false;
     sceneCtx.controls.enabled = false;
     currentPos.copy(showcaseShots[0].camPos);
     currentLook.copy(showcaseShots[0].lookAt);
@@ -245,6 +262,7 @@ export function createDirector({
     state.localFogBoost = 0;
     state.slowMoTimer = 0;
     state.timeScale = 1.0;
+    state.cutToRightDone = false;
     skySystem.applyMix(0, sceneCtx, oceanSystem);
     if (uiCallbacks?.onBanner) uiCallbacks.onBanner('');
   }
@@ -354,6 +372,7 @@ export function createDirector({
 
   function evaluateAutoCamera(t, dt, elapsedTime) {
     let baseShake = 0;
+    let hardCutNow = false;
 
     if (t < 4.0) {
       const p = easeInOutCubic(t / 4.0);
@@ -361,22 +380,33 @@ export function createDirector({
       p1LookCurve.getPoint(p, desiredLook);
       // Subtle seismic tremor as ocean recedes
       baseShake = 0.09 + 0.12 * smooth01(t / 4.0);
-    } else if (t < 11.0) {
-      const p = easeInOutCubic((t - 4.0) / 7.0);
-      p2PosCurve.getPoint(p, desiredPos);
-      // Track incoming curling wave crest blending smoothly toward coastal bay village
+    } else if (t < 9.2) {
+      // Slow glide left watching curling wave build & approach bay
+      const p = easeInOutCubic((t - 4.0) / 5.2);
+      p2LeftPosCurve.getPoint(p, desiredPos);
       tsunami.crestPoint(-4, crestTarget);
       crestTarget.y = Math.max(5.5, crestTarget.y * 0.58);
-      const buildingAim = bayVec(0, 8, 9.0);
-      desiredLook.copy(crestTarget).lerp(buildingAim, smooth01((p - 0.45) / 0.55));
-      baseShake = 0.14 + 0.22 * p;
-    } else if (t < 18.0) {
-      const p = easeInOutCubic((t - 11.0) / 7.0);
-      p3PosCurve.getPoint(p, desiredPos);
-      p3LookCurve.getPoint(p, desiredLook);
-      // Rumble peaks during wave impact window (11.2s - 14.5s)
+      const buildingAim = bayVec(0, 12, 8.5);
+      desiredLook.copy(crestTarget).lerp(buildingAim, smooth01((p - 0.35) / 0.65));
+      baseShake = 0.14 + 0.16 * p;
+    } else if (t < 13.6) {
+      // Fast cinematic cut across to right flank as tsunami slams bay, Lodge & Watchtower
+      const p = easeInOutCubic((t - 9.2) / 4.4);
+      p2RightPosCurve.getPoint(p, desiredPos);
+      p2RightLookCurve.getPoint(p, desiredLook);
+      if (!state.cutToRightDone) {
+        state.cutToRightDone = true;
+        hardCutNow = true;
+      }
       const impactEnv = Math.exp(-Math.pow((t - 12.3) / 1.8, 2.0));
-      baseShake = 0.16 + 0.52 * impactEnv;
+      baseShake = 0.18 + 0.52 * impactEnv;
+    } else if (t < 18.0) {
+      // Slow glide behind back of island looking forward across hills, windmills & surging flood
+      const p = easeInOutCubic((t - 13.6) / 4.4);
+      p3BackPosCurve.getPoint(p, desiredPos);
+      p3BackLookCurve.getPoint(p, desiredLook);
+      const impactEnv = Math.exp(-Math.pow((t - 12.3) / 2.2, 2.0));
+      baseShake = 0.12 + 0.34 * impactEnv;
     } else {
       const p = easeInOutCubic(clamp01((t - 18.0) / 6.5));
       p4PosCurve.getPoint(p, desiredPos);
@@ -406,10 +436,15 @@ export function createDirector({
       baseShake = 0.1 * (1.0 - p);
     }
 
-    // Smooth exponential camera damping for fluid transitions across phase boundaries
-    const blend = 1.0 - Math.exp(-dt * 4.2);
-    currentPos.lerp(desiredPos, blend);
-    currentLook.lerp(desiredLook, blend);
+    // Hard cut snaps immediately; otherwise use smooth exponential damping
+    if (hardCutNow) {
+      currentPos.copy(desiredPos);
+      currentLook.copy(desiredLook);
+    } else {
+      const blend = 1.0 - Math.exp(-dt * 4.2);
+      currentPos.lerp(desiredPos, blend);
+      currentLook.lerp(desiredLook, blend);
+    }
 
     // Keep camera safely above rising water surface & terrain
     const groundY = islandSystem.getExactMeshHeight(currentPos.x, currentPos.z);
